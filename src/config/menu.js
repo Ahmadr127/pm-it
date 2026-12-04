@@ -6,9 +6,9 @@ module.exports = [
     { href: '/', icon: 'bi-grid-1x2-fill', label: 'Dashboard', perm: 'dashboard.view', match: /^\/$/ },
   ] },
   { section: 'Inventaris', items: [
-    { href: '/assets', icon: 'bi-pc-display', label: 'Master Aset PC', perm: 'asset.view', match: /^\/assets/ },
+    { href: '/assets', icon: 'bi-box-seam-fill', label: 'Master Aset', perm: 'asset.view', match: /^\/(assets|inventory)/ },
     { href: '/scan', icon: 'bi-qr-code-scan', label: 'Scan QR', perm: 'asset.view', match: /^\/(scan|s)(\/|$)/ },
-    { href: '/employees', icon: 'bi-people-fill', label: 'Pengguna PC', perm: 'employee.view', match: /^\/employees/ },
+    { href: '/users', icon: 'bi-people-fill', label: 'Pengguna & Unit', perm: 'employee.view', match: /^\/users/ },
     { href: '/spare-parts', icon: 'bi-box-seam', label: 'Stok Spare Part', perm: 'sparepart.view', match: /^\/spare-parts/ },
     { href: '/perangkat-lain', icon: 'bi-printer', label: 'Printer, UPS & Scanner', perm: 'asset.view', match: /^\/perangkat-lain/ },
   ] },

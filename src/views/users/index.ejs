@@ -1,0 +1,78 @@
+<%- include('../partials/top') %>
+<div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-3">
+  <div>
+    <h2 class="h5 mb-0">Pengguna & Unit</h2>
+    <div class="text-muted small">Data langsung dari <span class="mono">db_user</span> (sistem-user): nama, NIP, akun, email, dan unit. Login aplikasi IT tetap terpisah.</div>
+  </div>
+  <div class="d-flex gap-2">
+    <div class="dropdown">
+      <button class="btn btn-light" data-bs-toggle="dropdown"><i class="bi bi-download me-1"></i>Ekspor</button>
+      <div class="dropdown-menu dropdown-menu-end">
+        <a class="dropdown-item" href="/users/export.xlsx<%= h.buildQuery(query, { page: null, per_page: null }) %>">Excel (.xlsx)</a>
+        <a class="dropdown-item" href="/users/export.csv<%= h.buildQuery(query, { page: null, per_page: null }) %>">CSV</a>
+      </div>
+    </div>
+    <% if (can('employee.manage')) { %>
+      <button class="btn btn-primary" data-modal-form="#userModal" data-action="/users" data-title="Tambah Pengguna">
+        <i class="bi bi-person-plus me-1"></i>Tambah Pengguna
+      </button>
+    <% } %>
+  </div>
+</div>
+
+<form class="filter-bar" method="get">
+  <div class="row g-2 align-items-end">
+    <div class="col-lg-5 col-md-7">
+      <label class="form-label small">Cari</label>
+      <div class="input-group"><span class="input-group-text"><i class="bi bi-search"></i></span>
+        <input class="form-control" name="q" value="<%= query.q || '' %>" placeholder="Nama, NIP, username, email, atau unit...">
+      </div>
+    </div>
+    <div class="col-lg-4 col-md-5">
+      <label class="form-label small">Unit</label>
+      <select class="form-select" name="unit_id" data-tom>
+        <option value="">Semua unit</option>
+        <% for (const u of units) { %><option value="<%= u.id %>" <%= String(query.unit_id) === String(u.id) ? 'selected' : '' %>><%= u.nama_unit %><%= u.status_unit !== 'aktif' ? ' (nonaktif)' : '' %></option><% } %>
+      </select>
+    </div>
+    <div class="col-lg-3 d-flex gap-2">
+      <button class="btn btn-navy"><i class="bi bi-funnel me-1"></i>Terapkan</button>
+      <a href="/users" class="btn btn-light">Reset</a>
+    </div>
+  </div>
+</form>
+
+<div class="card table-card">
+  <div class="table-responsive">
+    <% if (!rows.length) { %>
+      <%- include('../partials/empty', { icon: 'bi-people', heading: 'Tidak ada pengguna', text: Object.keys(query).length ? 'Tidak ada data yang cocok dengan filter.' : 'Belum ada data user di db_user.' }) %>
+    <% } else { %>
+      <table class="table table-hover">
+        <thead><tr>
+          <%- h.sortTh('Nama', 'name', query) %>
+          <%- h.sortTh('NIP', 'nip', query) %>
+          <%- h.sortTh('Username', 'username', query) %>
+          <%- h.sortTh('Email', 'email', query) %>
+          <%- h.sortTh('Unit', 'unit', query) %>
+          <th></th>
+        </tr></thead>
+        <tbody>
+          <% for (const u of rows) { %>
+            <tr>
+              <td><a href="/users/<%= u.id %>" class="fw-semibold"><%= u.nama_lengkap %></a></td>
+              <td class="mono small"><%= u.nip || '-' %></td>
+              <td class="mono small"><%= u.username %></td>
+              <td class="small"><%= u.email || '-' %></td>
+              <td class="small"><%= u.nama_unit || '<span class="text-muted">Tanpa unit</span>' %></td>
+              <td class="text-end"><a class="btn btn-light btn-sm" href="/users/<%= u.id %>" title="Detail"><i class="bi bi-eye"></i></a></td>
+            </tr>
+          <% } %>
+        </tbody>
+      </table>
+    <% } %>
+  </div>
+  <%- include('../partials/pager') %>
+</div>
+
+<% if (can('employee.manage')) { %><%- include('_modal') %><% } %>
+<%- include('../partials/bottom') %>

@@ -53,9 +53,11 @@ Pola penting:
 ```
 pm-it-asset/
 ├── database/
-│   ├── migrations/        001_core_schema.sql, 002_sessions.sql
-│   ├── migrate.js         runner migrasi (schema_migrations)
-│   ├── seed.js            data dasar wajib (role, izin, admin, threshold, interval, checklist)
+│   ├── migrations/        migrasi JS bertimestamp (YYYY_MM_DD_HHMMSS_nama.js) ber-up()/down()
+│   │   └── sql/           DDL mentah per dialek (mysql/, pgsql/) yang dipakai migrasi
+│   ├── seeders/           seeder per bagian (PermissionSeeder, RoleSeeder, ...) + DatabaseSeeder
+│   ├── migrate.js         runner migrasi (batch, --status, --rollback, --fresh, --seed)
+│   ├── seed.js            runner seeder (--class, --list)
 │   └── demo.js            data demonstrasi (dapat dihapus tuntas)
 ├── docs/                  dokumentasi
 ├── public/                css, js, img (statis)
@@ -73,6 +75,25 @@ pm-it-asset/
 ├── storage/               uploads/ & backups/ (dibuat otomatis, jangan dipublikasikan)
 └── tests/                 test otomatis
 ```
+
+### 4.1 Migrasi & seeder (gaya Laravel)
+
+- **Nama file** menentukan urutan: `2026_01_01_000012_integration_profiles.js`. Migrasi baru
+  memakai timestamp saat dibuat, mis. `2026_12_05_090000_tambah_kolom_x.js`.
+- **Isi modul**: `up(conn)` wajib, `down(conn)` opsional. `conn` menyediakan `isPg`,
+  `query(sql, params)` (placeholder `?` diterjemahkan otomatis), dan `exec(sql)`.
+- **DDL per dialek** disimpan di `migrations/sql/{mysql,pgsql}/<nama>.sql` dan dibaca dengan
+  `readSql(conn, '<nama>')`. Helper `addColumn`, `dropColumn`, `tableExists`, `indexExists`,
+  `dropTableIfExists` tersedia di `migrations/helpers.js` agar migrasi aman diulang.
+- **Pencatatan** di tabel `schema_migrations` (`name`, `batch`, `executed_at`). Setiap
+  `npm run migrate` mengelompokkan migrasi baru dalam satu batch; `npm run migrate:rollback`
+  membatalkan batch terakhir (migrasi tanpa `down()` hanya dihapus catatannya).
+- **Kompatibilitas**: catatan migrasi versi lama (`001_core_schema.sql`,
+  `integration_profiles_v1`, dst.) otomatis dipetakan ke nama baru, sehingga database yang
+  sudah berjalan tidak menjalankan ulang `CREATE TABLE`.
+- **Seeder** dipisah per bagian dan idempotent. `npm run seed` menjalankan `DatabaseSeeder`;
+  `npm run seed -- --class RoleSeeder` menjalankan satu seeder. Nilai pengaturan/threshold
+  yang sudah diubah admin tidak ditimpa.
 
 ## 5. Rancangan database
 

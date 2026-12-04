@@ -12,6 +12,7 @@ const A = require('../services/assets');
 const Q = require('../services/quickAsset');
 const assignments = require('../services/assignments');
 const notifications = require('../services/notifications');
+const inventory = require('../services/inventory');
 const { can, has } = require('../middleware/auth');
 const { validate, ValidationError } = require('../utils/validate');
 
@@ -28,13 +29,28 @@ router.get('/s', can('asset.view'), async (req, res) => {
   if (!q) return res.redirect('/scan');
   const a = await db.one(`SELECT id FROM assets WHERE deleted_at IS NULL AND (asset_code=? OR hostname=? OR serial_number=?)
                            ORDER BY (asset_code=?) DESC, id LIMIT 1`, [q, q, q, q]);
-  if (!a) { req.flash('danger', `Perangkat "${q}" tidak ditemukan. Periksa kembali kode / hostname.`); return res.redirect('/scan'); }
-  return res.redirect(`/s/${a.id}`);
+  if (a) return res.redirect(`/s/${a.id}`);
+  // Fallback pencarian ke master aset assets_rs via API (aset yang belum punya profil PM).
+  try {
+    const items = await inventory.searchMaster(q, 1);
+    if (items.length && items[0].external_id) return res.redirect(`/s/ext-${items[0].external_id}`);
+    if (items.length && items[0].id) return res.redirect(`/s/${items[0].id}`);
+  } catch (_) { /* API tidak tersedia -> lanjut 404 scan */ }
+  req.flash('danger', `Perangkat "${q}" tidak ditemukan. Periksa kembali kode / hostname.`); return res.redirect('/scan');
 });
 
+// `/s/ext-<id>` & `/s/external-<id>` & `/s/ext:<id>`: aset master assets_rs.
+// Profil PM dibuat otomatis bila belum ada, lalu halaman scan dibuka.
 router.get('/s/:id', can('asset.view'), async (req, res, next) => {
-  if (!/^\d+$/.test(req.params.id)) return next();
-  const a = await A.getAsset(req.params.id);
+  let id = req.params.id;
+  const extMatch = /^(?:ext|external)[:-](\d+)$/i.exec(id);
+  if (extMatch) {
+    const profile = await inventory.ensureProfileForExternalId(Number(extMatch[1]), req.user.id);
+    id = String(profile.id);
+  } else if (!/^\d+$/.test(id)) {
+    return next();
+  }
+  const a = await A.getAsset(id);
   if (!a) throw Object.assign(new Error('Perangkat tidak ditemukan atau sudah dihapus.'), { status: 404 });
   const [history, records, employees, locations] = await Promise.all([
     db.query(`SELECT aa.*, COALESCE(e.full_name, aa.employee_name_snapshot) AS person, u.full_name AS recorder

@@ -319,7 +319,7 @@ async function loadSqlPg(sql) {
       }
       // Sequence SERIAL tidak maju pada INSERT ber-id eksplisit — selaraskan.
       const seqs = (await conn.query(
-        `SELECT c.relname AS seq, t.tablename AS tbl, a.attname AS col
+        `SELECT c.relname AS seq, t.relname AS tbl, a.attname AS col
            FROM pg_depend d JOIN pg_class c ON c.oid = d.objid
            JOIN pg_class t ON t.oid = d.refobjid
            JOIN pg_tables pt ON pt.tablename = t.relname AND pt.schemaname = 'public'

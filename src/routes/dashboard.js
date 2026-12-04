@@ -1,7 +1,10 @@
 'use strict';
 const express = require('express');
 const db = require('../config/db');
+const config = require('../config');
 const settings = require('../services/settings');
+const inventory = require('../services/inventory');
+const users = require('../services/users');
 const { lookups, locText } = require('./org');
 const { can } = require('../middleware/auth');
 const { isValidDate } = require('../utils/validate');
@@ -16,9 +19,9 @@ router.get('/', can('dashboard.view'), async (req, res) => {
   const to = isValidDate(q.to || '') && q.to >= from ? q.to : today;
   const dueDays = await settings.getInt('due_soon_days', 14);
 
-  // Filter aset (unit kerja, lokasi, jenis perangkat)
+  // Filter aset (unit dari db_user, lokasi, jenis perangkat)
   const aw = ['a.deleted_at IS NULL']; const ap = [];
-  if (q.work_unit_id) { aw.push('a.current_work_unit_id = ?'); ap.push(q.work_unit_id); }
+  if (q.unit_id || q.work_unit_id) { aw.push('COALESCE(a.unit_id, a.current_work_unit_id) = ?'); ap.push(q.unit_id || q.work_unit_id); }
   if (q.location_id) { aw.push('a.location_id = ?'); ap.push(q.location_id); }
   if (q.device_type) { aw.push('a.device_type = ?'); ap.push(q.device_type); }
   const AW = aw.join(' AND ');
@@ -37,6 +40,10 @@ router.get('/', can('dashboard.view'), async (req, res) => {
     FROM assets a WHERE ${AW}`, [today, h.addDays(today, dueDays), today, from, to, ...ap]);
   for (const k of Object.keys(stats)) stats[k] = Number(stats[k] || 0);
   stats.not_maintained = stats.active - stats.maintained;
+  // Total aset master dari API; bila API belum dikonfigurasi/mati, pakai profil lokal.
+  if (config.assetsApi.token) {
+    try { stats.master_total = await inventory.countMaster(); } catch (_) { stats.master_total = null; }
+  }
 
   // Grafik bulanan (maks 24 bulan terakhir dari periode)
   const months = [];
@@ -72,15 +79,17 @@ router.get('/', can('dashboard.view'), async (req, res) => {
                 FROM maintenance_records r JOIN assets a ON a.id=r.asset_id LEFT JOIN users u ON u.id=r.technician_user_id
                WHERE ${AW} AND r.deleted_at IS NULL AND r.status <> 'Draft' ORDER BY r.maintenance_date DESC, r.id DESC LIMIT 8`, ap),
     db.query(`SELECT a.id, a.asset_code, a.hostname, a.device_type, a.current_health_status, a.next_maintenance_date, a.last_maintenance_date,
-                     e.full_name AS employee_name, d.name AS department_name,
+                     COALESCE(NULLIF(a.pic_name,''), e.full_name) AS employee_name,
+                     COALESCE(NULLIF(a.unit_name,''), w.name) AS unit_name,
                      (SELECT COUNT(*) FROM follow_up_actions f WHERE f.asset_id=a.id AND f.deleted_at IS NULL AND f.status NOT IN ('Selesai','Dibatalkan')) open_fu,
                      (SELECT f.title FROM follow_up_actions f WHERE f.asset_id=a.id AND f.deleted_at IS NULL AND f.status NOT IN ('Selesai','Dibatalkan') ORDER BY ${db.orderField('f.priority', ['Kritis', 'Tinggi', 'Sedang', 'Rendah'])} LIMIT 1) fu_title
-                FROM assets a LEFT JOIN employees e ON e.id=a.current_employee_id LEFT JOIN departments d ON d.id=a.current_department_id
+                FROM assets a
+                LEFT JOIN employees e ON e.id=a.current_employee_id
+                LEFT JOIN work_units w ON w.id=a.current_work_unit_id
                WHERE ${ACTIVE} AND (a.current_health_status IN ('KRITIS','PERHATIAN') OR a.next_maintenance_date < ?
                      OR EXISTS (SELECT 1 FROM follow_up_actions f WHERE f.asset_id=a.id AND f.deleted_at IS NULL AND f.status NOT IN ('Selesai','Dibatalkan')))
                ORDER BY ${db.orderField('a.current_health_status', ['KRITIS', 'PERHATIAN', 'BELUM_DIEVALUASI', 'BAIK'])}, a.next_maintenance_date IS NULL, a.next_maintenance_date LIMIT 12`, [...ap, today]),
-    lookups(),
-    db.query('SELECT w.id, w.name, d.name AS department_name FROM work_units w JOIN departments d ON d.id=w.department_id WHERE w.deleted_at IS NULL ORDER BY d.name, w.name'),
+    lookups(), users.unitOptions(),
     db.one("SELECT COUNT(*) c FROM maintenance_records WHERE deleted_at IS NULL AND approval_status='Menunggu'"),
   ]);
 

@@ -1,0 +1,55 @@
+<div class="modal fade" id="userModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <form method="post" action="/users" data-ajax novalidate>
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div class="modal-header">
+          <h5 class="modal-title">Pengguna</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="alert alert-danger d-none" data-form-alert></div>
+          <div class="row g-3">
+            <div class="col-md-7">
+              <label class="form-label">Nama lengkap<span class="req">*</span></label>
+              <input class="form-control" name="nama_lengkap" maxlength="255" required>
+            </div>
+            <div class="col-md-5">
+              <label class="form-label">NIP</label>
+              <input class="form-control mono" name="nip" maxlength="50" placeholder="Nomor induk pegawai">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Username / akun<span class="req">*</span></label>
+              <input class="form-control mono" name="username" maxlength="255" required autocomplete="off">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Email<span class="req">*</span></label>
+              <input type="email" class="form-control" name="email" maxlength="255" required autocomplete="off">
+            </div>
+            <div class="col-12">
+              <label class="form-label">Unit</label>
+              <select class="form-select" name="unit_id" data-tom>
+                <option value="">— Tanpa unit —</option>
+                <% for (const u of units) { %><option value="<%= u.id %>"><%= u.nama_unit %><%= u.status_unit !== 'aktif' ? ' (nonaktif)' : '' %></option><% } %>
+              </select>
+              <div class="form-text">Daftar unit berasal dari <span class="mono">db_user.units</span>.</div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Password</label>
+              <input type="password" class="form-control" name="password" minlength="8" autocomplete="new-password">
+              <div class="form-text" data-password-hint>Wajib saat menambah pengguna; kosongkan saat mengubah bila tidak diganti.</div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Konfirmasi password</label>
+              <input type="password" class="form-control" name="password_confirmation" minlength="8" autocomplete="new-password">
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
+          <button class="btn btn-primary" type="submit"><i class="bi bi-check2 me-1"></i>Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>

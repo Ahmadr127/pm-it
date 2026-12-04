@@ -1,0 +1,134 @@
+<%- include('../partials/top') %>
+<% const a = asset || {}; const v = (k) => (a[k] === null || a[k] === undefined ? '' : a[k]); const isEdit = mode === 'edit'; %>
+<div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-3">
+  <div>
+    <h2 class="h5 mb-0"><%= isEdit ? 'Ubah Aset RS' : 'Tambah Aset RS' %></h2>
+    <div class="text-muted small">Data master disimpan di <span class="mono">assets_rs</span>. PIC hanya berubah lewat serah terima.</div>
+  </div>
+  <a class="btn btn-light" href="<%= isEdit ? `/inventory/${a.id}` : '/inventory' %>"><i class="bi bi-arrow-left me-1"></i>Kembali</a>
+</div>
+
+<form method="post" action="<%= isEdit ? `/inventory/${a.id}` : '/inventory' %>" data-ajax novalidate>
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <div class="alert alert-danger d-none" data-form-alert></div>
+  <div class="row g-3">
+    <div class="col-xl-8">
+      <div class="card mb-3">
+        <div class="card-header"><i class="bi bi-upc-scan me-2"></i>Identitas Aset</div>
+        <div class="card-body row g-3">
+          <div class="col-md-8">
+            <label class="form-label">Nama aset<span class="req">*</span></label>
+            <input class="form-control" name="nama_fixed_asset" value="<%= v('nama_fixed_asset') %>" maxlength="255" required placeholder="Contoh: Laptop Lenovo ThinkPad T14">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Kode aset baru</label>
+            <input class="form-control mono" name="kode_manual" value="<%= v('kode_manual') %>" maxlength="255" placeholder="Harus unik bila diisi">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Kode lama</label>
+            <input class="form-control mono" name="kode" value="<%= v('kode') %>" maxlength="255" placeholder="Boleh sama dengan aset lain">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Asset number</label>
+            <input class="form-control mono" name="asset_number" value="<%= v('asset_number') %>" maxlength="255">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Nomor PO</label>
+            <input class="form-control mono" name="po" value="<%= v('po') %>" maxlength="255">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Serial number</label>
+            <input class="form-control mono" name="serial_number" value="<%= v('serial_number') %>" maxlength="255">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Merek</label>
+            <input class="form-control" name="brand" value="<%= v('brand') %>" maxlength="255" list="brandList" placeholder="Ketik merek; master dibuat otomatis bila baru">
+            <datalist id="brandList"><% for (const b of opts.brands || []) { %><option value="<%= b.name %>"></option><% } %></datalist>
+          </div>
+        </div>
+      </div>
+
+      <div class="card mb-3">
+        <div class="card-header"><i class="bi bi-tags me-2"></i>Klasifikasi &amp; Penempatan</div>
+        <div class="card-body row g-3">
+          <div class="col-md-6">
+            <label class="form-label">Tipe aset</label>
+            <select class="form-select" name="asset_type_id" data-tom>
+              <option value="">— Pilih tipe —</option>
+              <% for (const t of opts.types || []) { %><option value="<%= t.id %>" <%= String(v('asset_type_id')) === String(t.id) ? 'selected' : '' %>><%= t.name %></option><% } %>
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Lokasi</label>
+            <select class="form-select" name="location_id" data-tom>
+              <option value="">— Pilih lokasi —</option>
+              <% for (const l of opts.locations || []) { %><option value="<%= l.id %>" <%= String(v('location_id')) === String(l.id) ? 'selected' : '' %>><%= l.name %></option><% } %>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Status aset</label>
+            <select class="form-select" name="status_id" data-tom>
+              <option value="">— Pilih status —</option>
+              <% for (const s of opts.statuses || []) { %><option value="<%= s.id %>" <%= String(v('status_id')) === String(s.id) ? 'selected' : '' %>><%= s.name %></option><% } %>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Kondisi</label>
+            <select class="form-select" name="condition_id" data-tom>
+              <option value="">— Pilih kondisi —</option>
+              <% for (const c of opts.conditions || []) { %><option value="<%= c.id %>" <%= String(v('condition_id')) === String(c.id) ? 'selected' : '' %>><%= c.name %></option><% } %>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Vendor</label>
+            <input class="form-control" name="vendor" value="<%= v('vendor') %>" maxlength="255" list="vendorList" placeholder="Ketik vendor">
+            <datalist id="vendorList"><% for (const x of opts.vendors || []) { %><option value="<%= x.name %>"></option><% } %></datalist>
+          </div>
+          <div class="col-12">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" name="harus_dicek_fisik" value="1" id="harusDicek" <%= v('harus_dicek_fisik') ? 'checked' : '' %>>
+              <label class="form-check-label" for="harusDicek">Wajib dicek fisik secara berkala</label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-xl-4">
+      <div class="card mb-3">
+        <div class="card-header"><i class="bi bi-cash-coin me-2"></i>Nilai &amp; Umur</div>
+        <div class="card-body row g-3">
+          <div class="col-12">
+            <label class="form-label">Nilai awal (Rp)</label>
+            <input class="form-control" name="nilai_awal" value="<%= v('nilai_awal') %>" inputmode="decimal" placeholder="Contoh: 12500000">
+          </div>
+          <div class="col-12">
+            <label class="form-label">Efektif mulai</label>
+            <input type="date" class="form-control" name="efektif_mulai" value="<%= String(v('efektif_mulai')).slice(0, 10) %>">
+          </div>
+          <div class="col-12">
+            <label class="form-label">Taksiran umur (tahun)</label>
+            <input class="form-control" name="taksiran_umur" value="<%= v('taksiran_umur') %>" inputmode="numeric" placeholder="Contoh: 5">
+          </div>
+        </div>
+      </div>
+
+      <div class="card mb-3">
+        <div class="card-header"><i class="bi bi-card-text me-2"></i>Catatan</div>
+        <div class="card-body">
+          <textarea class="form-control" name="deskripsi" rows="7" maxlength="5000" placeholder="Spesifikasi, keterangan, atau catatan aset..."><%= v('deskripsi') %></textarea>
+        </div>
+      </div>
+
+      <% if (isEdit) { %>
+        <div class="alert alert-light border small"><i class="bi bi-info-circle me-1"></i>PIC aset tidak diubah dari form ini. Gunakan tombol <strong>Serah Terima</strong> di halaman detail.</div>
+      <% } %>
+
+      <div class="d-flex gap-2">
+        <button class="btn btn-primary flex-grow-1" type="submit"><i class="bi bi-check2 me-1"></i><%= isEdit ? 'Simpan Perubahan' : 'Simpan Aset' %></button>
+        <a class="btn btn-light" href="<%= isEdit ? `/inventory/${a.id}` : '/inventory' %>">Batal</a>
+      </div>
+    </div>
+  </div>
+</form>
+<%- include('../partials/bottom') %>

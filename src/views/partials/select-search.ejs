@@ -1,0 +1,75 @@
+<%
+/**
+ * Komponen dropdown reusable: `<select>` + TomSelect (searchable).
+ *
+ * Pemakaian (dari file EJS lain, sertakan partial ini):
+ *   include('partials/select-search', {
+ *     name: 'to_user_id', label: 'PIC baru', required: true,
+ *     placeholder: 'Ketik nama, NIP, atau unit...',
+ *     emptyLabel: '— Pilih pengguna —',
+ *     options: users, valueKey: 'id', labelKey: 'nama_lengkap',
+ *     value: values.to_user_id,
+ *   })
+ *
+ * - `options`: array string ATAU {value,label} ATAU objek asli (valueKey/labelKey).
+ * - `emptyLabel`: bila diisi, ditambahkan `<option value="">`.
+ * - `value` / `values` (multiple): penandaan terpilih (dibandingkan sebagai string).
+ * - `searchFields`: daftar field CSV untuk pencarian TomSelect (default 'text').
+ * - `searchUrl`: endpoint JSON opsional untuk pencarian remote.
+ * - `extraClass`, `helpText`, `id`, `disabled`, `multiple`, `required`.
+ */
+const _name = typeof name !== 'undefined' ? name : null;
+const _label = typeof label !== 'undefined' ? label : null;
+const _id = typeof id !== 'undefined' ? id : (_name ? `sel-${String(_name).replace(/[^a-zA-Z0-9_-]/g, '-')}` : null);
+const _placeholder = typeof placeholder !== 'undefined' ? placeholder : 'Ketik untuk mencari...';
+const _emptyLabel = typeof emptyLabel !== 'undefined' ? emptyLabel : null;
+const _required = typeof required !== 'undefined' ? !!required : false;
+const _multiple = typeof multiple !== 'undefined' ? !!multiple : false;
+const _disabled = typeof disabled !== 'undefined' ? !!disabled : false;
+const _value = typeof value !== 'undefined' ? value : null;
+const _values = typeof values !== 'undefined' ? values : null;
+const _options = typeof options !== 'undefined' ? (options || []) : [];
+const _valueKey = typeof valueKey !== 'undefined' ? valueKey : 'value';
+const _labelKey = typeof labelKey !== 'undefined' ? labelKey : 'label';
+const _searchFields = typeof searchFields !== 'undefined' ? searchFields : '';
+const _searchUrl = typeof searchUrl !== 'undefined' ? searchUrl : '';
+const _extraClass = typeof extraClass !== 'undefined' ? extraClass : '';
+const _helpText = typeof helpText !== 'undefined' ? helpText : null;
+const _selectedValue = String(_value === null || _value === undefined ? '' : _value);
+const _selectedList = (_multiple ? (_values || (_value !== null && _value !== undefined ? [_value] : [])) : []).map(String);
+function _optValue(o) {
+  if (o === null || o === undefined) return '';
+  if (typeof o !== 'object') return String(o);
+  const v = o[_valueKey] !== undefined ? o[_valueKey] : (o.id !== undefined ? o.id : (o.value !== undefined ? o.value : ''));
+  return String(v === null || v === undefined ? '' : v);
+}
+function _optLabel(o) {
+  if (o === null || o === undefined) return '';
+  if (typeof o !== 'object') return String(o);
+  const v = o[_labelKey] !== undefined ? o[_labelKey] : (o.name !== undefined ? o.name : (o.label !== undefined ? o.label : _optValue(o)));
+  return String(v === null || v === undefined ? '' : v);
+}
+function _isSelected(v) {
+  if (_multiple) return _selectedList.includes(v);
+  return _selectedValue === v;
+}
+%>
+<% if (_label) { %><label class="form-label"<% if (_id) { %> for="<%= _id %>"<% } %>><%= _label %><% if (_required) { %><span class="req">*</span><% } %></label><% } %>
+<select
+  class="form-select <%= _extraClass %>"
+  data-tom
+  data-search-fields="<%= _searchFields %>"
+  data-search-url="<%= _searchUrl %>"
+  <% if (_id) { %>id="<%= _id %>"<% } %>
+  <% if (_name) { %>name="<%= _name %>"<% } %>
+  <% if (_placeholder) { %>placeholder="<%= _placeholder %>"<% } %>
+  <% if (_required) { %>required<% } %>
+  <% if (_multiple) { %>multiple<% } %>
+  <% if (_disabled) { %>disabled<% } %>
+>
+  <% if (_emptyLabel !== null) { %><option value=""<%= !_multiple && _selectedValue === '' ? ' selected' : '' %>><%= _emptyLabel %></option><% } %>
+  <% for (const _o of _options) { const _v = _optValue(_o); %>
+    <option value="<%= _v %>"<%= _isSelected(_v) ? ' selected' : '' %>><%= _optLabel(_o) %></option>
+  <% } %>
+</select>
+<% if (_helpText) { %><div class="form-text"><%= _helpText %></div><% } %>

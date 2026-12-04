@@ -25,7 +25,7 @@ test('database lama: SPV / Kepala IT -> Manager IT (akun tetap), akun karyawan d
   const emp = (await db.query("INSERT INTO employees (nik, full_name) VALUES ('K1','Karyawan Satu')")).insertId;
   await db.query("INSERT INTO users (role_id, username, full_name, password_hash) VALUES (?, 'kepala', 'Kepala IT', 'x')", [spv]);
   await db.query("INSERT INTO users (role_id, employee_id, username, full_name, password_hash) VALUES (?, ?, 'karyawan', 'Karyawan Satu', 'x')", [usr, emp]);
-  await db.query("DELETE FROM schema_migrations WHERE name IN ('003_simple_roles.sql','004_manager_it_role.sql')");
+  await db.query("DELETE FROM schema_migrations WHERE name IN ('2026_01_01_000003_simplify_roles','2026_01_01_000004_add_manager_it_role')");
 
   await require('../database/migrate').migrate({ silent: true });
 
@@ -48,7 +48,7 @@ test('instalasi yang sudah menjalankan versi awal 003 (tanpa Manager IT) mendapa
   await db.query("UPDATE users SET role_id=(SELECT id FROM roles WHERE code='ADMIN') WHERE role_id IN (SELECT id FROM roles WHERE code='MANAGER_IT')");
   await dropManagerRole();
   await db.query("UPDATE roles SET name='Admin / Manager IT' WHERE code='ADMIN'");
-  await db.query("DELETE FROM schema_migrations WHERE name='004_manager_it_role.sql'");
+  await db.query("DELETE FROM schema_migrations WHERE name='2026_01_01_000004_add_manager_it_role'");
 
   await require('../database/migrate').migrate({ silent: true });
 

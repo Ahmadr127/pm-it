@@ -1,0 +1,172 @@
+<%- include('../partials/top') %>
+<% const a = asset; const p = a.profile || null; const statusTone = /aktif|baik|normal/i.test(a.status || '') ? 'success' : /rusak|hilang|nonaktif|tidak aktif/i.test(a.status || '') ? 'danger' : 'secondary'; %>
+<div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
+  <div>
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+      <span class="code-chip fs-6"><%= a.display_code %></span>
+      <%- h.pill(a.status || 'Tanpa status', statusTone) %>
+      <% if (a.kondisi) { %><span class="text-muted small">Kondisi: <strong><%= a.kondisi %></strong></span><% } %>
+    </div>
+    <h2 class="h5 mb-1"><%= a.nama_asset || a.display_code %></h2>
+    <div class="text-muted small"><%= [a.tipe, a.lokasi, a.brand, a.serial_number].filter(Boolean).join(' · ') || 'Master aset assets_rs' %></div>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    <a class="btn btn-light" href="<%= assetWebUrl %>" target="_blank" rel="noopener" title="Buka di assets_rs"><i class="bi bi-box-arrow-up-right"></i></a>
+    <% if (can('maintenance.create')) { %>
+      <a class="btn btn-soft" href="/maintenance/new?external_id=<%= a.id %>"><i class="bi bi-clipboard2-plus me-1"></i>Maintenance</a>
+    <% } %>
+    <% if (can('asset.update')) { %>
+      <a class="btn btn-primary" href="/inventory/<%= a.id %>/handover/new"><i class="bi bi-arrow-left-right me-1"></i>Serah Terima</a>
+      <a class="btn btn-light" href="/inventory/<%= a.id %>/edit"><i class="bi bi-pencil me-1"></i>Ubah</a>
+    <% } %>
+    <% if (can('asset.delete')) { %>
+      <form method="post" action="/inventory/<%= a.id %>/delete" data-ajax
+            data-confirm="Hapus aset <%= h.esc(a.display_code) %> dari master assets_rs? Riwayat profil PM lokal ikut dinonaktifkan."
+            data-confirm-ok="Ya, hapus">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button class="btn btn-outline-danger"><i class="bi bi-trash"></i></button>
+      </form>
+    <% } %>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-xl-8">
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-info-circle me-2"></i>Data Master Aset</div>
+      <div class="card-body">
+        <div class="row g-3">
+          <div class="col-md-6">
+            <dl class="kv">
+              <dt>Kode aset baru</dt><dd class="mono"><%= a.kode_manual || '-' %></dd>
+              <dt>Kode lama</dt><dd class="mono"><%= a.kode || '-' %></dd>
+              <dt>Asset number</dt><dd class="mono"><%= a.asset_number || '-' %></dd>
+              <dt>Nomor PO</dt><dd class="mono"><%= a.po || '-' %></dd>
+              <dt>Serial number</dt><dd class="mono"><%= a.serial_number || '-' %></dd>
+              <dt>Tipe</dt><dd><%= a.tipe || '-' %></dd>
+              <dt>Merek</dt><dd><%= a.brand || '-' %></dd>
+              <dt>Vendor</dt><dd><%= a.vendor || '-' %></dd>
+            </dl>
+          </div>
+          <div class="col-md-6">
+            <dl class="kv">
+              <dt>Lokasi</dt><dd><%= a.lokasi || '-' %></dd>
+              <dt>Status</dt><dd><%= a.status || '-' %></dd>
+              <dt>Kondisi</dt><dd><%= a.kondisi || '-' %></dd>
+              <dt>Nilai awal</dt><dd><%= a.nilai_awal !== null && a.nilai_awal !== undefined ? 'Rp ' + Number(a.nilai_awal).toLocaleString('id-ID') : '-' %></dd>
+              <dt>Efektif mulai</dt><dd><%= h.fmtDate(a.efektif_mulai) %></dd>
+              <dt>Taksiran umur</dt><dd><%= a.taksiran_umur ? `${a.taksiran_umur} tahun` : '-' %></dd>
+              <dt>Umur aset</dt><dd><%= a.umur || '-' %></dd>
+              <dt>Wajib cek fisik</dt><dd><%= a.harus_dicek_fisik ? 'Ya' : 'Tidak' %></dd>
+            </dl>
+          </div>
+          <% if (a.deskripsi) { %>
+            <div class="col-12">
+              <div class="text-muted small mb-1">Deskripsi</div>
+              <div class="border rounded p-3 bg-light-subtle" style="white-space:pre-wrap"><%= a.deskripsi %></div>
+            </div>
+          <% } %>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-arrow-left-right me-2"></i>Riwayat Serah Terima</span>
+        <span class="small text-muted"><%= handovers.pg.total %> dokumen</span>
+      </div>
+      <% if (handoverError) { %>
+        <div class="card-body"><div class="alert alert-warning mb-0"><i class="bi bi-exclamation-triangle me-1"></i><%= handoverError %></div></div>
+      <% } else if (!handovers.rows.length) { %>
+        <div class="card-body text-muted small">Belum ada serah terima untuk aset ini.</div>
+      <% } else { %>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead><tr><th>Tanggal</th><th>Nomor</th><th>Dari</th><th>Kepada</th><th>Lokasi</th><th>Catatan</th><th></th></tr></thead>
+            <tbody>
+              <% for (const x of handovers.rows) { %>
+                <tr>
+                  <td class="small text-nowrap"><%= h.fmtDate(x.handover_date) %></td>
+                  <td class="mono small"><%= x.document_number || '-' %><div class="text-muted"><%= x.status || '' %></div></td>
+                  <td class="small"><%= x.from?.nama || '-' %><% if (x.from?.unit) { %><div class="text-muted"><%= x.from.unit %></div><% } %></td>
+                  <td class="small"><%= x.to?.nama || '-' %><% if (x.to?.unit) { %><div class="text-muted"><%= x.to.unit %></div><% } %></td>
+                  <td class="small"><%= x.location || '-' %></td>
+                  <td class="small"><%= x.notes || '-' %></td>
+                  <td class="text-end">
+                    <% if (x.has_attachment) { %><a class="btn btn-light btn-sm" href="/inventory/handovers/<%= x.id %>/attachment" title="Unduh lampiran"><i class="bi bi-paperclip"></i></a><% } %>
+                  </td>
+                </tr>
+              <% } %>
+            </tbody>
+          </table>
+        </div>
+        <% const hp = handovers.pg; const hPages = Math.max(1, Math.ceil(hp.total / hp.per)); if (hPages > 1) { %>
+          <div class="table-footer">
+            <div class="small text-muted">Halaman <%= hp.page %> dari <%= hPages %></div>
+            <nav aria-label="Navigasi riwayat serah terima"><ul class="pagination pagination-sm mb-0">
+              <li class="page-item <%= hp.page <= 1 ? 'disabled' : '' %>"><a class="page-link" href="<%= h.buildQuery(query, { hpage: hp.page - 1 }) %>#riwayat">‹</a></li>
+              <% let hs = Math.max(1, hp.page - 2), he = Math.min(hPages, hs + 4); hs = Math.max(1, he - 4); %>
+              <% for (let i = hs; i <= he; i++) { %><li class="page-item <%= i === hp.page ? 'active' : '' %>"><a class="page-link" href="<%= h.buildQuery(query, { hpage: i }) %>#riwayat"><%= i %></a></li><% } %>
+              <li class="page-item <%= hp.page >= hPages ? 'disabled' : '' %>"><a class="page-link" href="<%= h.buildQuery(query, { hpage: hp.page + 1 }) %>#riwayat">›</a></li>
+            </ul></nav>
+          </div>
+        <% } %>
+      <% } %>
+    </div>
+  </div>
+
+  <div class="col-xl-4">
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-person-badge me-2"></i>PIC Saat Ini</div>
+      <div class="card-body">
+        <% if (a.pic_user) { %>
+          <div class="fw-semibold"><%= a.pic_user.nama_lengkap %></div>
+          <div class="text-muted small"><%= [a.pic_user.nip, a.pic_user.unit].filter(Boolean).join(' · ') || 'Tanpa unit' %></div>
+        <% } else if (a.pic && a.pic !== '-') { %>
+          <div class="fw-semibold"><%= a.pic %></div>
+          <div class="text-muted small">PIC teks lama (belum terhubung ke user)</div>
+          <a class="btn btn-light btn-sm w-100 mt-2" href="<%= mappingPicUrl %>" target="_blank" rel="noopener">
+            <i class="bi bi-diagram-3 me-1"></i>Petakan PIC di assets_rs
+          </a>
+        <% } else { %>
+          <div class="text-muted small">Belum ada PIC.</div>
+        <% } %>
+        <% if (a.handover_terakhir) { %>
+          <hr>
+          <div class="small text-muted">Serah terima terakhir</div>
+          <div class="small"><%= h.fmtDate(a.handover_terakhir.handover_date) %> · <span class="mono"><%= a.handover_terakhir.document_number %></span></div>
+          <div class="small"><%= a.handover_terakhir.from_pic_name || '-' %> → <%= a.handover_terakhir.to_pic_name || '-' %></div>
+        <% } %>
+        <% if (can('asset.update')) { %>
+          <a class="btn btn-soft btn-sm w-100 mt-3" href="/inventory/<%= a.id %>/handover/new"><i class="bi bi-arrow-left-right me-1"></i>Buat Serah Terima</a>
+        <% } %>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-pc-display me-2"></i>Profil PM Lokal</span>
+        <% if (p) { %><%- h.statusBadge(p.current_health_status) %><% } %>
+      </div>
+      <div class="card-body">
+        <% if (p) { %>
+          <dl class="kv">
+            <dt>Hostname</dt><dd class="mono"><%= p.hostname || '-' %></dd>
+            <dt>Jenis</dt><dd><%= p.device_type || '-' %></dd>
+            <dt>Status lokal</dt><dd><%= p.asset_status || '-' %></dd>
+            <dt>Unit</dt><dd><%= p.unit_name || '-' %></dd>
+            <dt>Maintenance terakhir</dt><dd><%= h.fmtDate(p.last_maintenance_date) %></dd>
+            <dt>Jadwal berikutnya</dt><dd class="<%= p.next_maintenance_date && p.next_maintenance_date < h.today() ? 'text-danger fw-semibold' : '' %>"><%= h.fmtDate(p.next_maintenance_date) %></dd>
+          </dl>
+          <a class="btn btn-light btn-sm w-100" href="/assets/<%= p.id %>"><i class="bi bi-pc-display me-1"></i>Buka Profil PM</a>
+        <% } else { %>
+          <div class="text-muted small mb-2">Profil PM belum dibuat. Profil dibuat otomatis saat maintenance pertama dijalankan.</div>
+          <% if (can('maintenance.create')) { %>
+            <a class="btn btn-soft btn-sm w-100" href="/maintenance/new?external_id=<%= a.id %>"><i class="bi bi-clipboard2-plus me-1"></i>Mulai Maintenance</a>
+          <% } %>
+        <% } %>
+      </div>
+    </div>
+  </div>
+</div>
+<%- include('../partials/bottom') %>

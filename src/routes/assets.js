@@ -11,12 +11,29 @@ const assignments = require('../services/assignments');
 const settings = require('../services/settings');
 const exporter = require('../services/exporter');
 const { lookups, locText } = require('./org');
+const assetsApi = require('../services/assetsApi');
+const inventory = require('../services/inventory');
 const { can, has } = require('../middleware/auth');
 const { validate, ValidationError, isValidDate } = require('../utils/validate');
 const h = require('../utils/helpers');
 
 const router = express.Router();
 const notFound = () => Object.assign(new Error('Aset tidak ditemukan.'), { status: 404 });
+
+/**
+ * Kode aset profil PM lokal harus unik. Unique constraint lama sengaja dilepas
+ * agar profil yang berasal dari assets_rs boleh memakai kode yang sama, jadi
+ * pengecekan jalur legacy dilakukan di aplikasi.
+ */
+function assertCodeFree(conn, code, exceptId = 0) {
+  if (!code) return Promise.resolve();
+  return conn.one('SELECT id, hostname FROM assets WHERE asset_code=? AND id<>?', [code, exceptId])
+    .then((dup) => {
+      if (!dup) return;
+      const message = `Kode aset ${code} sudah digunakan. Kode aset harus unik.`;
+      throw Object.assign(new Error(message), { status: 409, errors: { asset_code: message } });
+    });
+}
 
 const SORTS = {
   code: 'a.asset_code', hostname: 'a.hostname', type: 'a.device_type', status: 'a.asset_status', user: 'e.full_name',
@@ -33,6 +50,17 @@ async function workUnits() {
 
 // ---------------- Daftar ----------------
 router.get('/', can('asset.view'), async (req, res) => {
+  // Halaman aset utama (`/assets`). Bila API assets_rs aktif, tampilkan SEMUA
+  // aset master + profil PM (gabungan), bukan hanya profil lokal. Saat API belum
+  // dikonfigurasi, pakai daftar profil PM lokal seperti perilaku lama.
+  if (assetsApi.isConfigured()) {
+    const { page, per } = h.paging(req.query, 25);
+    const [data, opts] = await Promise.all([
+      inventory.list({ ...req.query, page, per_page: per }),
+      inventory.options().catch(() => ({})),
+    ]);
+    return res.render('inventory/index', { title: 'Master Aset', rows: data.rows, pg: data.pg, opts });
+  }
   const { page, per, offset } = h.paging(req.query);
   const s = h.sorting(req.query, SORTS, 'code');
   const orderSql = s.key === 'health' ? healthOrderSql(s.dir) : s.sql;
@@ -42,7 +70,7 @@ router.get('/', can('asset.view'), async (req, res) => {
     db.query(`SELECT ${A.LIST_COLS} ${A.LIST_FROM} WHERE ${f.where} ORDER BY ${orderSql}, a.id LIMIT ? OFFSET ?`, [...f.params, per, offset]),
     lookups(), workUnits(),
   ]);
-  res.render('assets/index', { title: 'Master Aset PC', rows, pg: { page, per, total }, ...lk, units, A, locText });
+  res.render('assets/index', { title: 'Master Aset', rows, pg: { page, per, total }, ...lk, units, A, locText });
 });
 
 // ---------------- Ekspor ----------------
@@ -295,7 +323,11 @@ router.get('/labels', can('asset.view'), async (req, res) => {
     rows = await db.query(`SELECT ${A.LIST_COLS}, ${ROOM_COL} ${A.LIST_FROM} WHERE ${f.where} ORDER BY a.hostname, a.id LIMIT 500`, f.params);
   }
   const net = await addresses(req.app, req);
-  const labels = rows.map((a) => ({ a, url: `${net.primary}/s/${a.id}`, svg: qrSvg(`${net.primary}/s/${a.id}`) }));
+  const labels = rows.map((a) => {
+    // Label QR memakai referensi external aset RS bila profil PM bertaut.
+    const target = a.external_id ? `/s/ext-${a.external_id}` : `/s/${a.id}`;
+    return { a, url: `${net.primary}${target}`, svg: qrSvg(`${net.primary}${target}`) };
+  });
   res.render('assets/labels', { layout: false, labels, net, locText });
 });
 
@@ -314,6 +346,7 @@ router.post('/', can('asset.create'), uploads.photoUpload, async (req, res) => {
   try {
     const id = await db.transaction(async (t) => {
       if (!v.data.asset_code) v.data.asset_code = await autoAssetCode(t, v.data.device_type);
+      await assertCodeFree(t, v.data.asset_code);
       if (!v.data.hostname) v.data.hostname = v.data.asset_code; // nama perangkat = kode aset
       const cols = Object.keys(A.assetSchema);
       const r = await t.query(`INSERT INTO assets (${cols.join(', ')}, created_by, updated_by) VALUES (${cols.map(() => '?').join(', ')}, ?, ?)`, [...cols.map((c) => v.data[c]), req.user.id, req.user.id]);
@@ -347,6 +380,7 @@ router.post('/:id', can('asset.update'), uploads.photoUpload, async (req, res) =
   try {
     if (!v.data.asset_code) v.data.asset_code = before.asset_code; // kosong = tetap memakai kode/nomor yang ada
     await db.transaction(async (t) => {
+      await assertCodeFree(t, v.data.asset_code, before.id);
       const cols = A.FORM_COLS; // kolom yang tidak ada di form tetap memakai nilai lama
       await t.query(`UPDATE assets SET ${cols.map((c) => `${c}=?`).join(', ')}, updated_by=? WHERE id=?`, [...cols.map((c) => v.data[c]), req.user.id, before.id]);
       if (photo.length) {

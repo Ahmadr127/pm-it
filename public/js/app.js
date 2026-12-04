@@ -108,12 +108,14 @@
       try { data = await res.json(); } catch (_) { data = { ok: false, message: `Server mengembalikan respons tidak valid (HTTP ${res.status}).` }; }
       if (res.ok && data.ok) {
         if (data.download) window.open(data.download, '_blank');
-        if (data.temp_password) window.prompt('Password sementara — salin & sampaikan langsung ke pengguna (tidak akan ditampilkan lagi):', data.temp_password);
-        if (data.redirect) { sessionStorage.setItem('pm-toast', data.message || ''); window.location.href = data.redirect; return data; }
+        if (data.temp_password) window.prompt('Password sementara - salin & sampaikan langsung ke pengguna (tidak akan ditampilkan lagi):', data.temp_password);
+        // Form berhasil disimpan: tandai bersih agar peringatan native "Changes you made may not be saved" tidak muncul.
+        if (window.PMui) window.PMui.markClean(form);
+        if (data.redirect) { if (window.PMui) window.PMui.suppress(true); sessionStorage.setItem('pm-toast', data.message || ''); window.location.href = data.redirect; return data; }
         if (data.message) PM.toast(data.message);
         const modal = form.closest('.modal');
         if (modal && !form.hasAttribute('data-keep-open')) { bootstrap.Modal.getInstance(modal)?.hide(); }
-        if (form.hasAttribute('data-reload')) { sessionStorage.setItem('pm-toast', data.message || ''); window.location.reload(); }
+        if (form.hasAttribute('data-reload')) { if (window.PMui) window.PMui.suppress(true); sessionStorage.setItem('pm-toast', data.message || ''); window.location.reload(); }
         return data;
       }
       if (!data.needs_confirmation) PM.showErrors(form, data.errors, data.message);
@@ -179,19 +181,31 @@
   // ---------- Tom Select ----------
   PM.initSelects = function (root = document) {
     root.querySelectorAll('select[data-tom]:not(.tomselected)').forEach((el) => {
-      new TomSelect(el, { allowEmptyOption: true, plugins: el.multiple ? ['remove_button'] : [], maxOptions: 300, create: false });
+      const opts = { allowEmptyOption: true, plugins: el.multiple ? ['remove_button'] : [], maxOptions: 300, create: false };
+      // Kolom pencarian reusable (`data-search-fields`, CSV). Default mencari teks pilihan.
+      if (el.dataset.searchFields) opts.searchField = el.dataset.searchFields.split(',').map((s) => s.trim()).filter(Boolean);
+      // Pencarian remote opsional (`data-search-url`): endpoint mengembalikan {items:[...]}.
+      if (el.dataset.searchUrl) {
+        opts.loadThrottle = 250; opts.preload = 'focus';
+        opts.load = (q, cb) => fetch(`${el.dataset.searchUrl}${el.dataset.searchUrl.includes('?') ? '&' : '?'}q=${encodeURIComponent(q)}`, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+          .then((r) => r.json()).then((d) => cb(d.items || [])).catch(() => cb());
+      }
+      new TomSelect(el, opts);
     });
     root.querySelectorAll('select[data-asset-search]:not(.tomselected)').forEach((el) => {
+      const master = el.dataset.assetMaster === '1';
       new TomSelect(el, {
-        valueField: 'id', labelField: 'asset_code', searchField: ['asset_code', 'hostname', 'employee_name', 'inventory_number'],
+        valueField: 'id', labelField: 'asset_code', searchField: ['asset_code', 'hostname', 'employee_name', 'inventory_number', 'unit_name'],
         maxOptions: 30, loadThrottle: 250, preload: 'focus',
         load(q, cb) {
-          fetch(`/api/assets/search?q=${encodeURIComponent(q)}`, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+          const url = `/api/assets/search?q=${encodeURIComponent(q)}${master ? '&master=1' : ''}`;
+          fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
             .then((r) => r.json()).then((d) => cb(d.items || [])).catch(() => cb());
         },
         render: {
           option(item, esc) {
-            return `<div><div class="fw-semibold">${esc(item.hostname || '')} <span class="code-chip ms-1">${esc(item.asset_code)}</span></div><div class="opt-sub">${esc(item.device_type || '')}${item.employee_name ? ' · ' + esc(item.employee_name) : ''}${item.department_name ? ' · ' + esc(item.department_name) : ''}</div></div>`;
+            const sub = [item.device_type, item.employee_name, item.unit_name, item.location_name].filter(Boolean).map(esc).join(' · ');
+            return `<div><div class="fw-semibold">${esc(item.hostname || '')} <span class="code-chip ms-1">${esc(item.asset_code)}</span></div><div class="opt-sub">${sub}</div></div>`;
           },
           item(item, esc) { return `<div>${esc(item.hostname || '')} <span class="code-chip ms-1">${esc(item.asset_code)}</span></div>`; },
           no_results() { return '<div class="no-results p-2 small text-muted">Perangkat tidak ditemukan. Bila PC belum terdaftar, klik "Daftarkan perangkat baru" di bawah kolom ini.</div>'; },

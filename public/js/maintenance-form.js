@@ -139,12 +139,26 @@
 
   const assetSel = document.getElementById('assetSelect');
   if (assetSel) {
+    let hooked = false;
     const hook = () => {
-      if (assetSel.tomselect) assetSel.tomselect.on('change', (v) => loadAsset(v));
-      else assetSel.addEventListener('change', () => loadAsset(assetSel.value));
+      if (hooked) return;
+      if (assetSel.tomselect) {
+        hooked = true;
+        assetSel.tomselect.on('change', (v) => loadAsset(v));
+      } else {
+        assetSel.addEventListener('change', () => loadAsset(assetSel.value));
+      }
     };
-    if (assetSel.tomselect) hook(); else document.addEventListener('DOMContentLoaded', hook);
-    if (assetSel.value) document.addEventListener('DOMContentLoaded', () => loadAsset(assetSel.value));
+    // TomSelect bisa diinisialisasi oleh PM.initSelects saat DOMContentLoaded;
+    // hook setelah init, dan fallback jika belum terpasang.
+    if (assetSel.tomselect) hook();
+    document.addEventListener('DOMContentLoaded', () => { hook(); if (assetSel.value) loadAsset(assetSel.value); });
+    // Fallback ekstra: bila TomSelect diinisialisasi belakangan, pantau sekali.
+    if (!assetSel.tomselect) {
+      const obs = new MutationObserver(() => { if (assetSel.tomselect) { hook(); obs.disconnect(); } });
+      obs.observe(assetSel.parentElement || document.body, { childList: true, subtree: true });
+      setTimeout(() => obs.disconnect(), 5000);
+    }
   }
 
 

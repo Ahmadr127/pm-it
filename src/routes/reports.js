@@ -8,6 +8,7 @@ const exporter = require('../services/exporter');
 const { technicians } = require('./maintenance');
 const { lookups, locText } = require('./org');
 const { can } = require('../middleware/auth');
+const users = require('../services/users');
 const { isValidDate } = require('../utils/validate');
 const h = require('../utils/helpers');
 
@@ -16,7 +17,9 @@ const router = express.Router();
 function cleanQuery(q) {
   const out = { type: R.TYPES[q.type] ? q.type : 'hasil' };
   for (const k of ['from', 'to']) if (isValidDate(q[k] || '')) out[k] = q[k];
-  for (const k of ['technician_user_id', 'department_id', 'work_unit_id', 'location_id', 'asset_id']) if (/^\d+$/.test(q[k] || '')) out[k] = q[k];
+  for (const k of ['technician_user_id', 'unit_id', 'work_unit_id', 'location_id', 'asset_id']) if (/^\d+$/.test(q[k] || '')) out[k] = q[k];
+  // Filter unit baru memakai `unit_id` (db_user). Pertahankan `work_unit_id` lama.
+  if (out.work_unit_id && !out.unit_id) out.unit_id = out.work_unit_id;
   if (q.asset_q) out.asset_q = String(q.asset_q).slice(0, 60);
   if (['Baik', 'Baik dengan catatan', 'Perlu Monitoring', 'Perlu Perbaikan', 'Kritis'].includes(q.final_condition)) out.final_condition = q.final_condition;
   if (['Terjadwal', 'Dalam Proses', 'Selesai', 'Ditunda'].includes(q.status)) out.status = q.status;
@@ -29,8 +32,16 @@ function cleanQuery(q) {
 async function names(q) {
   const n = {};
   if (q.technician_user_id) n.technician_user_id = (await db.one('SELECT full_name x FROM users WHERE id=?', [q.technician_user_id]) || {}).x;
-  if (q.department_id) n.department_id = (await db.one('SELECT name x FROM departments WHERE id=?', [q.department_id]) || {}).x;
-  if (q.work_unit_id) n.work_unit_id = (await db.one('SELECT name x FROM work_units WHERE id=?', [q.work_unit_id]) || {}).x;
+  if (q.unit_id || q.work_unit_id) {
+    const id = q.unit_id || q.work_unit_id;
+    // Sumber unit: db_user.units; fallback unit kerja lama.
+    try {
+      const list = await users.unitOptions();
+      const u = list.find((x) => String(x.id) === String(id));
+      n.unit_id = n.work_unit_id = u ? u.name : null;
+    } catch (_) { n.unit_id = n.work_unit_id = null; }
+    if (!n.unit_id) n.unit_id = n.work_unit_id = (await db.one('SELECT name x FROM work_units WHERE id=?', [id]) || {}).x || null;
+  }
   if (q.location_id) { const l = await db.one('SELECT * FROM locations WHERE id=?', [q.location_id]); n.location_id = l ? locText(l) : null; }
   return n;
 }
@@ -38,8 +49,7 @@ async function names(q) {
 router.get('/', can('report.view'), async (req, res) => {
   const q = cleanQuery(req.query);
   const [report, techs, lk, units] = await Promise.all([
-    R.run(q.type, q), technicians(), lookups(),
-    db.query('SELECT w.id, w.name, d.name AS department_name FROM work_units w JOIN departments d ON d.id=w.department_id WHERE w.deleted_at IS NULL ORDER BY d.name, w.name'),
+    R.run(q.type, q), technicians(), lookups(), users.unitOptions(),
   ]);
   const total = report.rows.length;
   const { page, per, offset } = h.paging(req.query, 50);

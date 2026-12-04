@@ -20,6 +20,7 @@
   --muted: #5d6d62;
   --line: #e0e8dc;
   --surface: #ffffff;
+  --card-bg: #ffffff;
   --canvas: #f3f6f1;
   --ok: #1f9d62;
   --ok-soft: #e7f7ef;
@@ -110,7 +111,8 @@ code { color: var(--purple-600); }
 }
 
 /* ---------- Kartu ---------- */
-.card { border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+/* Kartu selalu ber-background putih (--surface), bukan mengikuti kanvas (--canvas). */
+.card { --bs-card-bg: var(--card-bg, #ffffff); background-color: var(--card-bg, #ffffff); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
 .card-header { background: transparent; border-bottom: 1px solid var(--line); padding: 1rem 1.25rem; font-weight: 700; }
 .card-body { padding: 1.25rem; }
 .card-title-sm { font-weight: 700; font-size: .98rem; margin: 0; }

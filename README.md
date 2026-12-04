@@ -32,8 +32,11 @@ Windows + PostgreSQL: [`docs/INSTALL-WINDOWS.md`](docs/INSTALL-WINDOWS.md) · Pr
 | Perintah | Fungsi |
 |---|---|
 | `npm start` / `npm run dev` | Jalankan aplikasi / mode pengembangan (auto-reload) |
-| `npm run setup` | `migrate` + `seed` (aman diulang) |
+| `npm run setup` | `migrate --seed` (aman diulang) |
 | `npm run migrate` | Jalankan migrasi baru |
+| `npm run migrate:status` | Daftar migrasi & status (ran/pending, batch) |
+| `npm run migrate:rollback` | Batalkan batch migrasi terakhir |
+| `npm run seed` | Data dasar wajib (opsional `-- --class RoleSeeder`) |
 | `npm run demo:load` / `demo:remove` | Muat / hapus data demonstrasi |
 | `npm run backup` / `npm run restore -- <folder> --yes` | Backup & pemulihan ([`docs/BACKUP.md`](docs/BACKUP.md)) |
 | `npm test` | Test otomatis (butuh database `pm_asset_test`) — hasil: [`docs/PENGUJIAN.md`](docs/PENGUJIAN.md) |

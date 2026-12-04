@@ -8,6 +8,10 @@ process.env.DB_NAME = process.env.DB_NAME_TEST || 'pm_asset_test';
 process.env.UPLOAD_DIR = process.env.UPLOAD_DIR_TEST || 'storage/test-uploads';
 process.env.BACKUP_DIR = process.env.BACKUP_DIR_TEST || 'storage/test-backups';
 process.env.ADMIN_INITIAL_PASSWORD = 'Admin#Awal123';
+// Test TIDAK boleh memanggil API assets_rs yang sedang berjalan (data live).
+// Token dikosongkan agar layar memakai data lokal pm_asset_test.
+process.env.ASSETS_API_TOKEN = '';
+process.env.ASSETS_API_URL = process.env.ASSETS_API_URL_TEST || 'http://127.0.0.1:9/api';
 
 const request = require('supertest');
 const zlib = require('zlib');

@@ -70,10 +70,15 @@ function filterSql(q) {
   if (q.q) {
     const like = `%${h.likeEscape(String(q.q).trim())}%`;
     where.push(`(a.asset_code LIKE ? OR a.hostname LIKE ? OR a.inventory_number LIKE ? OR a.serial_number LIKE ? OR a.ip_address LIKE ?
-                 OR e.full_name LIKE ? OR e.nik LIKE ? OR d.name LIKE ? OR wu.name LIKE ? OR l.name LIKE ? OR l.room LIKE ?)`);
-    params.push(like, like, like, like, like, like, like, like, like, like, like);
+                 OR e.full_name LIKE ? OR e.nik LIKE ? OR a.pic_name LIKE ? OR a.unit_name LIKE ? OR a.location_label LIKE ?
+                 OR d.name LIKE ? OR wu.name LIKE ? OR l.name LIKE ? OR l.room LIKE ?)`);
+    params.push(like, like, like, like, like, like, like, like, like, like, like, like, like, like);
   }
-  const eq = { device_type: 'a.device_type', asset_status: 'a.asset_status', health: 'a.current_health_status', department_id: 'a.current_department_id', work_unit_id: 'a.current_work_unit_id', location_id: 'a.location_id' };
+  const eq = {
+    device_type: 'a.device_type', asset_status: 'a.asset_status', health: 'a.current_health_status',
+    department_id: 'a.current_department_id', work_unit_id: 'a.current_work_unit_id',
+    unit_id: 'COALESCE(a.unit_id, a.current_work_unit_id)', location_id: 'a.location_id',
+  };
   for (const [k, col] of Object.entries(eq)) if (q[k]) { where.push(`${col} = ?`); params.push(q[k]); }
   if (q.due === 'overdue') { where.push('a.next_maintenance_date < CURRENT_DATE'); }
   if (q.due === 'never') { where.push('a.last_maintenance_date IS NULL'); }
@@ -86,8 +91,15 @@ const LIST_FROM = `FROM assets a
   LEFT JOIN work_units wu ON wu.id = a.current_work_unit_id
   LEFT JOIN locations l ON l.id = a.location_id`;
 
-const LIST_COLS = `a.*, e.full_name AS employee_name, e.nik AS employee_nik, d.name AS department_name, wu.name AS work_unit_name,
-  l.name AS location_name, l.building AS location_building, l.room AS location_room`;
+// Profil aset RS (external_id) memakai snapshot PIC/unit/lokasi dari API.
+// Aset lama tanpa profil tetap memakai join employees/departments/work_units.
+const LIST_COLS = `a.*,
+  COALESCE(NULLIF(a.pic_name,''), e.full_name) AS employee_name,
+  COALESCE(NULLIF(a.pic_nip,''), e.nik) AS employee_nik,
+  CASE WHEN a.external_id IS NOT NULL THEN NULL ELSE d.name END AS department_name,
+  COALESCE(NULLIF(a.unit_name,''), wu.name) AS work_unit_name,
+  COALESCE(NULLIF(a.location_label,''), l.name) AS location_name,
+  l.building AS location_building, l.room AS location_room`;
 
 async function getAsset(id, conn = db) {
   return conn.one(`SELECT ${LIST_COLS} ${LIST_FROM} WHERE a.id = ? AND a.deleted_at IS NULL`, [id]);
@@ -103,14 +115,21 @@ async function maintenanceContext(assetId, conn = db) {
              WHERE aa.asset_id=? AND aa.assignment_role='PIC_UNIT' AND aa.is_current=1`, [assetId]),
   ]);
   const primary = await conn.one("SELECT room FROM asset_assignments WHERE asset_id=? AND assignment_role='PENGGUNA_UTAMA' AND is_current=1", [assetId]);
+  const integrated = a.external_id !== null && a.external_id !== undefined;
   return {
     id: a.id, asset_code: a.asset_code, hostname: a.hostname, device_type: a.device_type, brand: a.brand, model: a.model,
-    processor: a.processor, has_battery: !!a.has_battery, employee_id: a.current_employee_id, employee_name: a.employee_name,
-    employee_nik: a.employee_nik, department_id: a.current_department_id, department_name: a.department_name,
-    work_unit_id: a.current_work_unit_id, work_unit_name: a.work_unit_name, location_id: a.location_id,
-    location_text: [a.location_name, a.location_building].filter(Boolean).join(' · '),
-    room: (primary && primary.room) || a.location_room || null,
-    pic_name: pic ? pic.name : null, asset_status: a.asset_status,
+    processor: a.processor, has_battery: !!a.has_battery,
+    // Profil aset RS memakai snapshot PIC/unit; aset lama tetap memakai relasi lokal.
+    employee_id: a.pic_name ? null : a.current_employee_id,
+    employee_name: a.employee_name, employee_nik: a.employee_nik,
+    department_id: integrated ? null : a.current_department_id,
+    department_name: integrated ? null : a.department_name,
+    work_unit_id: a.unit_id || a.current_work_unit_id,
+    work_unit_name: a.unit_name || a.work_unit_name,
+    location_id: integrated ? null : a.location_id,
+    location_text: a.location_label || [a.location_name, a.location_building].filter(Boolean).join(' · '),
+    room: integrated ? null : ((primary && primary.room) || a.location_room || null),
+    pic_name: a.pic_name || (pic ? pic.name : null), asset_status: a.asset_status,
     last_maintenance_date: a.last_maintenance_date, next_maintenance_date: a.next_maintenance_date,
     storages: storages.map((s) => ({ id: s.id, storage_type: s.storage_type, interface: s.interface, brand: s.brand, model: s.model, serial_number: s.serial_number, capacity_gb: s.capacity_gb })),
   };

@@ -162,6 +162,6 @@ function absolutePath(storedPath) {
 
 module.exports = {
   MAINT_FIELDS, MAINT_MAX_FILES, ATTACHMENT_LABELS, maintenanceUpload: handle(maintenanceUpload), photoUpload: handle(photoUpload), importUpload: handle(importUpload),
-  validateFiles, persist, removeFiles, removeTemp, absolutePath, detectMime, safeOriginalName,
+  handle, validateFiles, persist, removeFiles, removeTemp, absolutePath, detectMime, safeOriginalName,
   PHOTO_FIELDS: { photo: { category: 'FOTO', kinds: ['image'], label: 'Foto perangkat' } },
 };

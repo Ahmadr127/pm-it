@@ -10,6 +10,8 @@ const notifications = require('../services/notifications');
 const settings = require('../services/settings');
 const printing = require('../services/printing');
 const exporter = require('../services/exporter');
+const inventory = require('../services/inventory');
+const users = require('../services/users');
 const { lookups, locText } = require('./org');
 const { can, has, wantsJson } = require('../middleware/auth');
 const { validate, ValidationError } = require('../utils/validate');
@@ -30,7 +32,7 @@ function canEdit(user, rec) {
 
 // ---------------- Daftar ----------------
 const SORTS = { no: 'r.maintenance_no', date: 'r.maintenance_date', asset: 'r.asset_code_snapshot', tech: 'u.full_name', status: 'r.status',
-  final: 'r.final_condition', eval: 'r.evaluated_status', dept: 'r.department_snapshot' };
+  final: 'r.final_condition', eval: 'r.evaluated_status', unit: 'r.work_unit_snapshot', dept: 'r.department_snapshot' };
 // Urutan severity lintas-dialek untuk kunci sort final/eval.
 function severityOrderSql(key, dir) {
   if (key === 'final') return `${db.orderField('r.final_condition', ['Kritis', 'Perlu Perbaikan', 'Perlu Monitoring', 'Baik dengan catatan', 'Baik'])} ${dir}`;
@@ -42,8 +44,8 @@ function listFilters(q) {
   if (q.q) { const like = `%${h.likeEscape(q.q.trim())}%`; where.push('(r.maintenance_no LIKE ? OR r.asset_code_snapshot LIKE ? OR r.hostname_snapshot LIKE ? OR r.employee_name_snapshot LIKE ?)'); params.push(like, like, like, like); }
   if (q.from) { where.push('r.maintenance_date >= ?'); params.push(q.from); }
   if (q.to) { where.push('r.maintenance_date <= ?'); params.push(q.to); }
-  const eq = { technician_user_id: 'r.technician_user_id', department_id: 'r.department_id', work_unit_id: 'r.work_unit_id', status: 'r.status',
-    final_condition: 'r.final_condition', evaluated_status: 'r.evaluated_status', approval: 'r.approval_status', asset_id: 'r.asset_id' };
+  const eq = { technician_user_id: 'r.technician_user_id', department_id: 'r.department_id', work_unit_id: 'r.work_unit_id', unit_id: 'r.work_unit_id',
+    status: 'r.status', final_condition: 'r.final_condition', evaluated_status: 'r.evaluated_status', approval: 'r.approval_status', asset_id: 'r.asset_id' };
   for (const [k, col] of Object.entries(eq)) if (q[k]) { where.push(`${col} = ?`); params.push(q[k]); }
   return { where: where.join(' AND '), params };
 }
@@ -57,8 +59,7 @@ router.get('/', can('maintenance.view'), async (req, res) => {
   const [[{ total }], rows, techs, lk, units] = await Promise.all([
     db.query(`SELECT COUNT(*) total ${from} WHERE ${f.where}`, f.params),
     db.query(`SELECT r.*, u.full_name AS technician ${from} WHERE ${f.where} ORDER BY ${orderSql}, r.id DESC LIMIT ? OFFSET ?`, [...f.params, per, offset]),
-    technicians(), lookups(),
-    db.query('SELECT w.id, w.name, d.name AS department_name FROM work_units w JOIN departments d ON d.id=w.department_id WHERE w.deleted_at IS NULL ORDER BY d.name, w.name'),
+    technicians(), lookups(), users.unitOptions(),
   ]);
   res.render('maintenance/index', { title: 'Preventive Maintenance', rows, pg: { page, per, total }, techs, ...lk, units, M });
 });
@@ -78,14 +79,15 @@ async function formPage(req, res, { record = null, assetId = null, scheduleId = 
   // Data pilihan untuk mode "Perangkat baru" (registrasi aset langsung dari form)
   let reg = null;
   if (!record && has(req.user, 'asset.create')) {
-    const [departments, units, locations, employees, [{ n }]] = await Promise.all([
-      db.query('SELECT name FROM departments WHERE deleted_at IS NULL AND is_active=1 ORDER BY name'),
-      db.query('SELECT DISTINCT w.name FROM work_units w WHERE w.deleted_at IS NULL AND w.is_active=1 ORDER BY w.name'),
+    const [units, locations, employees, [{ n }]] = await Promise.all([
+      users.unitOptions(),
       db.query('SELECT DISTINCT name FROM locations WHERE deleted_at IS NULL AND is_active=1 ORDER BY name'),
-      db.query("SELECT full_name, nik FROM employees WHERE deleted_at IS NULL AND status<>'Tidak Aktif' ORDER BY full_name LIMIT 2000"),
+      users.all()
+        .then((rows) => rows.map((u) => ({ full_name: u.nama_lengkap, nik: u.nip })))
+        .catch(() => db.query("SELECT full_name, nik FROM employees WHERE deleted_at IS NULL AND status<>'Tidak Aktif' ORDER BY full_name LIMIT 2000")),
       db.query('SELECT COUNT(*) n FROM assets WHERE deleted_at IS NULL'),
     ]);
-    reg = { departments, units, locations, employees, startNew: !ctx && (req.query.mode === 'new' || Number(n) === 0) };
+    reg = { units, locations, employees, startNew: !ctx && (req.query.mode === 'new' || Number(n) === 0) };
   }
   res.render('maintenance/form', {
     title: record ? `Ubah Maintenance ${record.maintenance_no}` : 'Form Preventive Maintenance',
@@ -95,7 +97,14 @@ async function formPage(req, res, { record = null, assetId = null, scheduleId = 
 }
 
 router.get('/new', can('maintenance.create'), async (req, res) => {
-  await formPage(req, res, { assetId: /^\d+$/.test(req.query.asset_id || '') ? req.query.asset_id : null, scheduleId: /^\d+$/.test(req.query.schedule_id || '') ? req.query.schedule_id : null });
+  let assetId = null;
+  if (req.query.asset_id) assetId = await inventory.resolveLocalAssetId(req.query.asset_id, req.user.id);
+  // Aset master assets_rs: pastikan profil PM lokal ada sebelum form dibuka.
+  if (!assetId && /^\d+$/.test(req.query.external_id || '')) {
+    const profile = await inventory.ensureProfileForExternalId(req.query.external_id, req.user.id);
+    assetId = profile.id;
+  }
+  await formPage(req, res, { assetId, scheduleId: /^\d+$/.test(req.query.schedule_id || '') ? req.query.schedule_id : null });
 });
 
 router.get('/:id/edit', can('maintenance.create', 'maintenance.update'), async (req, res) => {
@@ -116,7 +125,15 @@ async function handleSave(req, res, existing) {
     na = await Q.check(req.body.na);
     asset = Q.pseudoAsset(na.data);
   } else {
-    const assetId = existing ? existing.asset_id : Number(req.body.asset_id);
+    let assetId = existing ? existing.asset_id : null;
+    if (!assetId) {
+      try {
+        assetId = await inventory.resolveLocalAssetId(req.body.asset_id, req.user.id);
+      } catch (err) {
+        uploads.removeTemp(req.files);
+        throw err;
+      }
+    }
     if (!assetId) { uploads.removeTemp(req.files); throw new ValidationError({ asset_id: 'Perangkat wajib dipilih (atau gunakan "Daftarkan perangkat baru" bila PC belum terdaftar).' }); }
     asset = await db.one('SELECT * FROM assets WHERE id=? AND deleted_at IS NULL', [assetId]);
     if (!asset) { uploads.removeTemp(req.files); throw new ValidationError({ asset_id: 'Aset tidak ditemukan.' }); }
@@ -253,7 +270,7 @@ router.get('/export/list.:fmt', can('report.export'), async (req, res) => {
   const rows = await db.query(`SELECT r.*, u.full_name AS technician FROM maintenance_records r LEFT JOIN users u ON u.id=r.technician_user_id WHERE ${f.where} ORDER BY r.maintenance_date DESC`, f.params);
   const cols = [
     { header: 'No. Maintenance', key: 'maintenance_no' }, { header: 'Tanggal', key: 'maintenance_date', type: 'date' }, { header: 'Kode Aset', key: 'asset_code_snapshot' },
-    { header: 'Hostname', key: 'hostname_snapshot' }, { header: 'Pengguna', key: 'employee_name_snapshot' }, { header: 'Departemen', key: 'department_snapshot' },
+    { header: 'Hostname', key: 'hostname_snapshot' }, { header: 'Pengguna', key: 'employee_name_snapshot' }, { header: 'Unit', key: 'work_unit_snapshot' },
     { header: 'Teknisi', key: 'technician' }, { header: 'Status', key: 'status' }, { header: 'Kondisi Akhir', key: 'final_condition' },
     { header: 'Evaluasi', value: (r) => h.STATUS_BADGE[r.evaluated_status][1] }, { header: 'Suhu CPU (°C)', key: 'cpu_temp_c', type: 'number' },
   ];

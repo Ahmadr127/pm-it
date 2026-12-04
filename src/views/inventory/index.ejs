@@ -1,0 +1,152 @@
+<%- include('../partials/top') %>
+<div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-3">
+  <!-- <div>
+    <h2 class="h5 mb-0">Master Aset RS</h2>
+    <div class="text-muted small">Seluruh aset dari <span class="mono">assets_rs</span>. Profil PM lokal (hostname, kesehatan, jadwal) tetap disimpan di pm-it dan ditautkan lewat <span class="mono">external_id</span>.</div>
+  </div> -->
+  <div class="d-flex gap-2 flex-wrap">
+    <% if (can('asset.export')) { %>
+      <div class="dropdown">
+        <button class="btn btn-light" data-bs-toggle="dropdown"><i class="bi bi-download me-1"></i>Ekspor</button>
+        <div class="dropdown-menu dropdown-menu-end">
+          <a class="dropdown-item" href="/inventory/export.xlsx<%= h.buildQuery(query, { page: null, per_page: null }) %>"><i class="bi bi-file-earmark-excel me-2 text-success"></i>Excel (.xlsx)</a>
+          <a class="dropdown-item" href="/inventory/export.csv<%= h.buildQuery(query, { page: null, per_page: null }) %>"><i class="bi bi-filetype-csv me-2"></i>CSV</a>
+        </div>
+      </div>
+    <% } %>
+    <% if (can('asset.create')) { %>
+      <a class="btn btn-primary" href="/inventory/new"><i class="bi bi-plus-lg me-1"></i>Tambah Aset</a>
+    <% } %>
+  </div>
+</div>
+
+<% if (opts.error) { %>
+  <div class="alert alert-warning"><i class="bi bi-exclamation-triangle me-1"></i>Sebagian opsi filter tidak dapat dimuat: <%= opts.error.message %></div>
+<% } %>
+
+<form class="filter-bar" method="get">
+  <div class="row g-2 align-items-end">
+    <div class="col-xl-3 col-lg-4 col-md-6">
+      <label class="form-label small">Cari</label>
+      <div class="input-group"><span class="input-group-text"><i class="bi bi-search"></i></span>
+        <input class="form-control" name="q" value="<%= query.q || '' %>" placeholder="Kode, nama aset, PIC, lokasi, serial...">
+      </div>
+    </div>
+    <div class="col-xl-2 col-lg-2 col-md-3 col-6">
+      <label class="form-label small">Tipe</label>
+      <select class="form-select" name="asset_type_id" data-tom>
+        <option value="">Semua tipe</option>
+        <% for (const t of opts.types || []) { %><option value="<%= t.id %>" <%= String(query.asset_type_id) === String(t.id) ? 'selected' : '' %>><%= t.name %></option><% } %>
+      </select>
+    </div>
+    <div class="col-xl-2 col-lg-2 col-md-3 col-6">
+      <label class="form-label small">Status aset</label>
+      <select class="form-select" name="status_id" data-tom>
+        <option value="">Semua status</option>
+        <% for (const s of opts.statuses || []) { %><option value="<%= s.id %>" <%= String(query.status_id) === String(s.id) ? 'selected' : '' %>><%= s.name %></option><% } %>
+      </select>
+    </div>
+    <div class="col-xl-2 col-lg-2 col-md-3 col-6">
+      <label class="form-label small">Kondisi</label>
+      <select class="form-select" name="condition_id" data-tom>
+        <option value="">Semua kondisi</option>
+        <% for (const c of opts.conditions || []) { %><option value="<%= c.id %>" <%= String(query.condition_id) === String(c.id) ? 'selected' : '' %>><%= c.name %></option><% } %>
+      </select>
+    </div>
+    <div class="col-xl-3 col-lg-2 col-md-3 col-6">
+      <label class="form-label small">Lokasi</label>
+      <select class="form-select" name="location_id" data-tom>
+        <option value="">Semua lokasi</option>
+        <% for (const l of opts.locations || []) { %><option value="<%= l.id %>" <%= String(query.location_id) === String(l.id) ? 'selected' : '' %>><%= l.name %></option><% } %>
+      </select>
+    </div>
+    <div class="col-xl-2 col-lg-3 col-md-4 col-6">
+      <label class="form-label small">Unit PIC</label>
+      <select class="form-select" name="unit_id" data-tom>
+        <option value="">Semua unit</option>
+        <% for (const u of opts.units || []) { %><option value="<%= u.id %>" <%= String(query.unit_id) === String(u.id) ? 'selected' : '' %>><%= u.nama_unit %></option><% } %>
+      </select>
+    </div>
+    <div class="col-xl-2 col-lg-3 col-md-4 col-6">
+      <label class="form-label small">PIC</label>
+      <select class="form-select" name="pic_user_id" data-tom>
+        <option value="">Semua PIC</option>
+        <% for (const u of opts.users || []) { %><option value="<%= u.id %>" <%= String(query.pic_user_id) === String(u.id) ? 'selected' : '' %>><%= u.nama_lengkap %><%= u.nama_unit ? ` — ${u.nama_unit}` : '' %></option><% } %>
+      </select>
+    </div>
+    <div class="col-xl-1 col-lg-2 col-md-3 col-6">
+      <label class="form-label small">PIC</label>
+      <select class="form-select" name="pic_status">
+        <option value="">Semua</option>
+        <option value="linked" <%= query.pic_status === 'linked' ? 'selected' : '' %>>Terhubung</option>
+        <option value="unlinked" <%= query.pic_status === 'unlinked' ? 'selected' : '' %>>Teks lama</option>
+      </select>
+    </div>
+    <div class="col-xl-2 col-lg-3 col-md-12 d-flex gap-2">
+      <button class="btn btn-navy"><i class="bi bi-funnel me-1"></i>Terapkan</button>
+      <a href="/inventory" class="btn btn-light">Reset</a>
+    </div>
+  </div>
+</form>
+
+<div class="card table-card">
+  <div class="table-responsive">
+    <% if (!rows.length) { %>
+      <%- include('../partials/empty', { icon: 'bi-box-seam', heading: 'Tidak ada aset', text: Object.keys(query).length ? 'Tidak ada aset yang cocok dengan filter.' : 'Belum ada aset di assets_rs.' }) %>
+    <% } else { %>
+      <table class="table table-hover align-middle">
+        <thead><tr>
+          <th class="text-muted" style="width:42px">No</th>
+          <th>Kode</th>
+          <th>Nama Aset</th>
+          <th>Tipe</th>
+          <th>Lokasi</th>
+          <th>Status</th>
+          <th>Kondisi</th>
+          <th>PIC</th>
+          <th class="text-end">Nilai Awal</th>
+          <th>Efektif Mulai</th>
+          <th>Profil PM</th>
+          <th></th>
+        </tr></thead>
+        <tbody>
+        <% for (const a of rows) { const tone = /aktif|baik|normal/i.test(a.status || '') ? 'success' : /rusak|hilang|nonaktif|tidak aktif/i.test(a.status || '') ? 'danger' : 'secondary'; %>
+          <tr>
+            <td class="text-muted small"><%= a.no || '' %></td>
+            <td><a href="/inventory/<%= a.id %>" class="code-chip"><%= a.display_code %></a>
+              <% if (a.serial_number) { %><div class="small text-muted mono mt-1"><%= a.serial_number %></div><% } %></td>
+            <td><a href="/inventory/<%= a.id %>" class="fw-semibold text-reset"><%= a.nama_asset || '-' %></a>
+              <% if (a.brand || a.asset_number) { %><div class="small text-muted"><%= [a.brand, a.asset_number].filter(Boolean).join(' · ') %></div><% } %></td>
+            <td class="small"><%= a.tipe || '-' %></td>
+            <td class="small"><%= a.lokasi || '-' %></td>
+            <td><%- h.pill(a.status || '-', tone) %></td>
+            <td class="small"><%= a.kondisi || '-' %></td>
+            <td class="small"><% if (a.pic && a.pic !== '-') { %><div><%= a.pic %></div><% if (a.pic_user && a.pic_user.unit) { %><div class="text-muted"><%= a.pic_user.unit %></div><% } %><% } else { %><span class="text-muted">Belum ada PIC</span><% } %></td>
+            <td class="text-end small text-nowrap"><%= a.nilai_awal !== null && a.nilai_awal !== undefined ? 'Rp ' + Number(a.nilai_awal).toLocaleString('id-ID') : '-' %></td>
+            <td class="small text-nowrap"><%= h.fmtDate(a.efektif_mulai) %></td>
+            <td class="small">
+              <% if (a.pm) { %>
+                <%- h.statusBadge(a.pm.current_health_status) %>
+                <% if (a.pm.next_maintenance_date) { %><div class="text-muted mt-1">Jadwal: <%= h.fmtDate(a.pm.next_maintenance_date) %></div><% } %>
+              <% } else { %>
+                <span class="text-muted">Belum ada</span>
+              <% } %>
+            </td>
+            <td class="text-end text-nowrap">
+              <% if (can('maintenance.create')) { %>
+                <a class="btn btn-soft btn-sm" href="/maintenance/new?asset_id=ext:<%= a.id %>" title="Isi preventive maintenance / buat profil PM"><i class="bi bi-clipboard2-plus"></i></a>
+              <% } %>
+              <% if (can('schedule.manage')) { %>
+                <a class="btn btn-soft btn-sm" href="/schedules?new=1&asset_id=ext:<%= a.id %>" title="Buat jadwal maintenance"><i class="bi bi-calendar2-plus"></i></a>
+              <% } %>
+              <a class="btn btn-light btn-sm" href="/inventory/<%= a.id %>" title="Detail"><i class="bi bi-eye"></i></a>
+            </td>
+          </tr>
+        <% } %>
+        </tbody>
+      </table>
+    <% } %>
+  </div>
+  <%- include('../partials/pager') %>
+</div>
+<%- include('../partials/bottom') %>

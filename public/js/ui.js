@@ -32,13 +32,14 @@
       return res;
     };
   }
-  // Form biasa (bukan AJAX), mis. filter / logout
   document.addEventListener('submit', (e) => {
     const f = e.target;
+    // Form AJAX: pembersihan & navigasi ditangani PM.submit; jangan picu peringatan native.
+    if (f.matches('[data-ajax]')) { dirtyForms.delete(f); return; }
     if (f.matches('[data-ajax], #pmForm, [data-confirm]:not([data-confirmed])') || e.defaultPrevented) return;
     setTimeout(() => { if (!e.defaultPrevented) { busy(f, true); dirtyForms.delete(f); } }, 0);
   });
-  window.addEventListener('pageshow', () => { document.body.classList.remove('is-busy'); $$('.is-loading').forEach((b) => b.classList.remove('is-loading')); });
+  window.addEventListener('pageshow', () => { document.body.classList.remove('is-busy'); $$('.is-loading').forEach((b) => b.classList.remove('is-loading')); suppressBeforeUnload = false; });
 
   // ---------- Tombol aksi POST di dalam tabel/form lain (mis. hapus): button[data-post-url] ----------
   document.addEventListener('click', async (e) => {
@@ -53,7 +54,7 @@
       if (r.ok && data.ok) {
         const row = btn.closest('tr');
         if (row && !btn.hasAttribute('data-reload')) { row.classList.add('row-removed'); setTimeout(() => row.remove(), reduce ? 0 : 300); PM.toast(data.message || 'Berhasil.'); }
-        else { sessionStorage.setItem('pm-toast', data.message || ''); window.location.reload(); }
+        else { if (window.PMui) { window.PMui.markClean(btn.form || null); window.PMui.suppress(true); } sessionStorage.setItem('pm-toast', data.message || ''); window.location.reload(); }
       } else PM.toast(data.message || 'Gagal memproses.', 'danger');
     } catch (_) { PM.toast('Gagal terhubung ke server. Coba lagi.', 'danger'); }
     finally { btn.classList.remove('is-loading'); btn.disabled = false; document.body.classList.remove('is-busy'); }
@@ -61,11 +62,17 @@
 
   // ---------- Peringatan bila meninggalkan halaman dengan isian belum disimpan ----------
   const dirtyForms = new Set();
+  let suppressBeforeUnload = false;
   document.addEventListener('input', (e) => {
+    suppressBeforeUnload = false; // isian baru lagi -> kembali peringatkan
     const f = e.target.closest('form');
     if (f && (f.getAttribute('method') || 'get').toLowerCase() === 'post' && !f.closest('.modal') && f.id !== 'pmForm') dirtyForms.add(f);
   });
-  window.addEventListener('beforeunload', (e) => { if (dirtyForms.size) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', (e) => {
+    // Tidak peringatkan bila sedang navigasi hasil submit yang berhasil / form sudah bersih.
+    if (suppressBeforeUnload || !dirtyForms.size) return;
+    e.preventDefault(); e.returnValue = '';
+  });
 
   // ---------- Kolom wajib: tanda selesai & pesan langsung ----------
   function isFilled(el) {
@@ -318,5 +325,9 @@
   });
   // Elemen yang ditambahkan dinamis (mis. blok SSD/HDD baru)
   new MutationObserver((muts) => { if (muts.some((m) => m.addedNodes.length)) { initTextareas(); initDropzones(); } }).observe(document.documentElement, { childList: true, subtree: true });
-  window.PMui = { initTextareas, initDropzones };
+  window.PMui = {
+    initTextareas, initDropzones,
+    markClean(f) { if (f) dirtyForms.delete(f); else dirtyForms.clear(); },
+    suppress(on = true) { suppressBeforeUnload = on; },
+  };
 }());

@@ -6,6 +6,8 @@ const settings = require('../services/settings');
 const notifications = require('../services/notifications');
 const { technicians } = require('./maintenance');
 const { lookups } = require('./org');
+const inventory = require('../services/inventory');
+const users = require('../services/users');
 const { can } = require('../middleware/auth');
 const { validate, ValidationError } = require('../utils/validate');
 const h = require('../utils/helpers');
@@ -29,10 +31,18 @@ function filters(q, dueDays) {
   if (q.to) { where.push('s.scheduled_date <= ?'); params.push(q.to); }
   if (q.technician_user_id === 'none') where.push('s.technician_user_id IS NULL');
   else if (q.technician_user_id) { where.push('s.technician_user_id = ?'); params.push(q.technician_user_id); }
-  for (const [k, col] of Object.entries({ department_id: 'a.current_department_id', work_unit_id: 'a.current_work_unit_id', health: 'a.current_health_status', asset_id: 's.asset_id', status: 's.status' })) {
+  for (const [k, col] of Object.entries({
+    department_id: 'a.current_department_id', work_unit_id: 'a.current_work_unit_id',
+    unit_id: 'COALESCE(a.unit_id, a.current_work_unit_id)', health: 'a.current_health_status',
+    asset_id: 's.asset_id', status: 's.status',
+  })) {
     if (q[k]) { where.push(`${col} = ?`); params.push(q[k]); }
   }
-  if (q.q) { const like = `%${h.likeEscape(q.q)}%`; where.push('(a.asset_code LIKE ? OR a.hostname LIKE ? OR e.full_name LIKE ?)'); params.push(like, like, like); }
+  if (q.q) {
+    const like = `%${h.likeEscape(q.q)}%`;
+    where.push('(a.asset_code LIKE ? OR a.hostname LIKE ? OR a.pic_name LIKE ? OR a.unit_name LIKE ? OR e.full_name LIKE ?)');
+    params.push(like, like, like, like, like);
+  }
   return { where: where.join(' AND '), params, tab };
 }
 
@@ -45,9 +55,10 @@ router.get('/', can('schedule.view'), async (req, res) => {
   const [[{ total }], rows, techs, lk, units, counts, intervals, noSchedule] = await Promise.all([
     db.query(`SELECT COUNT(*) total ${FROM} WHERE ${f.where}`, f.params),
     db.query(`SELECT s.*, a.asset_code, a.hostname, a.device_type, a.current_health_status, a.last_maintenance_date, u.full_name AS technician,
-                     e.full_name AS employee_name, d.name AS department_name, wu.name AS work_unit_name ${FROM} WHERE ${f.where} ORDER BY ${order}, s.id LIMIT ? OFFSET ?`, [...f.params, per, offset]),
-    technicians(), lookups(),
-    db.query('SELECT w.id, w.name, d.name AS department_name FROM work_units w JOIN departments d ON d.id=w.department_id WHERE w.deleted_at IS NULL ORDER BY d.name, w.name'),
+                     COALESCE(NULLIF(a.pic_name,''), e.full_name) AS employee_name,
+                     CASE WHEN a.external_id IS NOT NULL THEN NULL ELSE d.name END AS department_name,
+                     COALESCE(NULLIF(a.unit_name,''), wu.name) AS work_unit_name ${FROM} WHERE ${f.where} ORDER BY ${order}, s.id LIMIT ? OFFSET ?`, [...f.params, per, offset]),
+    technicians(), lookups(), users.unitOptions(),
     db.one(`SELECT
         ${db.sumIf(`s.status IN ('Terjadwal','Dalam Proses') AND s.scheduled_date >= ?`)} mendatang,
         ${db.sumIf(`s.status IN ('Terjadwal','Dalam Proses') AND s.scheduled_date BETWEEN ? AND ?`)} jatuh_tempo,
@@ -58,7 +69,10 @@ router.get('/', can('schedule.view'), async (req, res) => {
              AND NOT EXISTS (SELECT 1 FROM maintenance_schedules s WHERE s.asset_id=a.id AND s.deleted_at IS NULL AND s.status IN ('Terjadwal','Ditunda','Dalam Proses'))`),
   ]);
   let preAsset = null;
-  if (req.query.new === '1' && req.query.asset_id) preAsset = await db.one('SELECT id, asset_code, hostname FROM assets WHERE id=? AND deleted_at IS NULL', [req.query.asset_id]);
+  if (req.query.new === '1' && req.query.asset_id) {
+    const localId = await inventory.resolveLocalAssetId(req.query.asset_id, req.user.id);
+    if (localId) preAsset = await db.one('SELECT id, asset_code, hostname FROM assets WHERE id=? AND deleted_at IS NULL', [localId]);
+  }
   res.render('schedules/index', { title: 'Jadwal Preventive Maintenance', rows, pg: { page, per, total }, techs, ...lk, units, counts, tab: f.tab, STATUS, TYPES, intervals, noSchedule: noSchedule.c, dueDays, preAsset });
 });
 
@@ -71,7 +85,9 @@ const schema = {
 };
 
 router.post('/', can('schedule.manage'), async (req, res) => {
-  const v = validate(req.body, schema); if (!v.ok) throw new ValidationError(v.errors);
+  const raw = { ...req.body };
+  if (raw.asset_id) raw.asset_id = await inventory.resolveLocalAssetId(raw.asset_id, req.user.id) || raw.asset_id;
+  const v = validate(raw, schema); if (!v.ok) throw new ValidationError(v.errors);
   const a = await db.one('SELECT id, asset_code FROM assets WHERE id=? AND deleted_at IS NULL', [v.data.asset_id]);
   if (!a) throw new ValidationError({ asset_id: 'Aset tidak ditemukan.' });
   const r = await db.query("INSERT INTO maintenance_schedules (asset_id, scheduled_date, technician_user_id, interval_type, status, source, notes, created_by) VALUES (?,?,?,?, 'Terjadwal', 'MANUAL', ?, ?)",

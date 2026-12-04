@@ -35,7 +35,7 @@
         <% } else { %>
           <input type="hidden" name="asset_mode" value="<%= reg && reg.startNew ? 'new' : 'existing' %>" data-asset-mode-input>
           <div data-existing-only>
-            <select name="asset_id" id="assetSelect" data-asset-search required placeholder="Ketik hostname / nama pengguna / departemen...">
+            <select name="asset_id" id="assetSelect" data-asset-search data-asset-master="1" required placeholder="Ketik kode aset / nama / pengguna / unit...">
               <% if (ctx) { %><option value="<%= ctx.id %>" selected data-data="<%= JSON.stringify({ id: ctx.id, asset_code: ctx.asset_code, hostname: ctx.hostname }) %>"><%= ctx.asset_code %></option><% } %></select>
             <% if (reg) { %><div class="form-text"><a href="#" data-asset-mode="new"><i class="bi bi-plus-circle me-1"></i>PC belum terdaftar? Daftarkan perangkat baru</a></div><% } %>
           </div>
@@ -68,8 +68,7 @@
     <div class="row g-3 small-readonly" data-existing-only>
       <div class="col-md-4"><label class="form-label">Nama perangkat</label><input class="form-control" data-ctx="hostname" value="<%= ctx ? ctx.hostname : '' %>" readonly tabindex="-1"></div>
       <div class="col-md-4"><label class="form-label">Nama pengguna PC</label><input class="form-control" data-ctx="employee_name" value="<%= ctx ? (ctx.employee_name || '') : '' %>" readonly tabindex="-1" placeholder="Belum ada pengguna aktif"></div>
-      <div class="col-md-4"><label class="form-label">Departemen</label><input class="form-control" data-ctx="department_name" value="<%= ctx ? (ctx.department_name || '') : '' %>" readonly tabindex="-1"></div>
-      <div class="col-md-4"><label class="form-label">Unit kerja</label><input class="form-control" data-ctx="work_unit_name" value="<%= ctx ? (ctx.work_unit_name || '') : '' %>" readonly tabindex="-1"></div>
+      <div class="col-md-4"><label class="form-label">Unit</label><input class="form-control" data-ctx="work_unit_name" value="<%= ctx ? (ctx.work_unit_name || '') : '' %>" readonly tabindex="-1"></div>
       <div class="col-md-5"><label class="form-label">Lokasi & ruangan</label><input class="form-control" data-ctx="location_full" value="<%= ctx ? [ctx.location_text, ctx.room ? `R. ${ctx.room}` : null].filter(Boolean).join(' · ') : '' %>" readonly tabindex="-1"></div>
       <div class="col-md-3"><label class="form-label">Maintenance terakhir</label><input class="form-control" data-ctx="last_maintenance" value="<%= ctx ? h.fmtDate(ctx.last_maintenance_date) : '' %>" readonly tabindex="-1"></div>
     </div>

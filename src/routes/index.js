@@ -23,8 +23,10 @@ router.get('/akses-perangkat', async (req, res) => {
 });
 
 router.use('/', require('./scan'));
+router.use('/inventory', require('./inventory'));
 router.use('/assets', require('./assets'));
 router.use('/employees', require('./employees'));
+router.use('/users', require('./users'));
 router.use('/org', require('./org'));
 router.use('/maintenance', require('./maintenance'));
 router.use('/schedules', require('./schedules'));

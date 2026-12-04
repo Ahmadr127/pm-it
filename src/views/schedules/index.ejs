@@ -19,8 +19,7 @@
     <input type="date" class="form-control" style="max-width:160px" name="from" value="<%= query.from || '' %>" title="Dari tanggal">
     <input type="date" class="form-control" style="max-width:160px" name="to" value="<%= query.to || '' %>" title="Sampai tanggal">
     <select class="form-select" style="max-width:190px" name="technician_user_id"><option value="">Semua teknisi</option><option value="none" <%= query.technician_user_id==='none'?'selected':'' %>>Belum ditugaskan</option><% for (const t of techs) { %><option value="<%= t.id %>" <%= String(query.technician_user_id)===String(t.id)?'selected':'' %>><%= t.full_name %></option><% } %></select>
-    <select class="form-select" style="max-width:180px" name="department_id"><option value="">Semua departemen</option><% for (const d of departments) { %><option value="<%= d.id %>" <%= String(query.department_id)===String(d.id)?'selected':'' %>><%= d.name %></option><% } %></select>
-    <select class="form-select" style="max-width:200px" name="work_unit_id"><option value="">Semua unit</option><% for (const u of units) { %><option value="<%= u.id %>" <%= String(query.work_unit_id)===String(u.id)?'selected':'' %>><%= u.department_name %> › <%= u.name %></option><% } %></select>
+    <select class="form-select" style="max-width:200px" name="unit_id"><option value="">Semua unit</option><% for (const u of units) { %><option value="<%= u.id %>" <%= String(query.unit_id)===String(u.id)?'selected':'' %>><%= u.name %></option><% } %></select>
     <select class="form-select" style="max-width:170px" name="health"><option value="">Semua kondisi</option><% for (const [k, v] of Object.entries({ BAIK:'Baik', PERHATIAN:'Perlu Perhatian', KRITIS:'Kritis', BELUM_DIEVALUASI:'Belum Dievaluasi' })) { %><option value="<%= k %>" <%= query.health===k?'selected':'' %>><%= v %></option><% } %></select>
     <button class="btn btn-navy btn-sm"><i class="bi bi-funnel"></i></button>
     <% if (manage) { %><button type="button" class="btn btn-primary btn-sm ms-auto" data-modal-form="#schedModal" data-action="/schedules" data-title="Buat Jadwal Maintenance" data-values="<%= JSON.stringify({ scheduled_date: h.addDays(h.today(), 7) }) %>"><i class="bi bi-calendar-plus me-1"></i>Buat jadwal</button><% } %>
@@ -33,7 +32,7 @@
       <% if (manage) { %><td><% if (s.status !== 'Selesai') { %><input type="checkbox" class="form-check-input" name="ids" value="<%= s.id %>"><% } %></td><% } %>
       <td class="text-nowrap"><div class="fw-semibold <%= late ? 'text-danger' : '' %>"><%= h.fmtDate(s.scheduled_date) %></div><div class="small <%= late ? 'text-danger' : 'text-muted' %>"><%= s.status === 'Selesai' ? '' : late ? `terlambat ${-d} hari` : d === 0 ? 'hari ini' : `${d} hari lagi` %></div></td>
       <td><a href="/assets/<%= s.asset_id %>" class="code-chip"><%= s.asset_code %></a><div class="small text-muted"><%= [h.deviceName(s.asset_code, s.hostname), s.device_type].filter(Boolean).join(' · ') %></div></td>
-      <td class="small"><%= s.employee_name || '-' %><div class="text-muted"><%= [s.department_name, s.work_unit_name].filter(Boolean).join(' › ') %></div></td>
+      <td class="small"><%= s.employee_name || '-' %><div class="text-muted"><%= s.work_unit_name || '-' %></div></td>
       <td><%- h.statusBadge(s.current_health_status) %></td><td class="small"><%= h.fmtDate(s.last_maintenance_date) %></td>
       <td class="small"><%= s.technician || '' %><% if (!s.technician) { %><span class="text-warning">Belum ditugaskan</span><% } %></td>
       <td><%- h.recordBadge(s.status) %><div class="small text-muted"><%= s.source === 'OTOMATIS' ? 'otomatis' : 'manual' %></div></td>
@@ -58,7 +57,7 @@
   <form method="post" action="/schedules" data-ajax data-reload novalidate><input type="hidden" name="_csrf" value="<%= csrfToken %>">
     <div class="modal-header"><h5 class="modal-title">Buat Jadwal Maintenance</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
     <div class="modal-body row g-3"><div class="alert alert-danger d-none" data-form-alert></div>
-      <div class="col-12"><label class="form-label">Kode aset<span class="req">*</span></label><select name="asset_id" data-asset-search required><% if (preAsset) { %><option value="<%= preAsset.id %>" selected><%= preAsset.asset_code %></option><% } %></select></div>
+      <div class="col-12"><label class="form-label">Kode aset<span class="req">*</span></label><select name="asset_id" data-asset-search data-asset-master="1" required><% if (preAsset) { %><option value="<%= preAsset.id %>" selected><%= preAsset.asset_code %></option><% } %></select></div>
       <div class="col-md-6"><label class="form-label">Tanggal<span class="req">*</span></label><input type="date" class="form-control" name="scheduled_date" value="<%= h.addDays(h.today(), 7) %>" required></div>
       <div class="col-md-6"><label class="form-label">Jenis jadwal</label><select class="form-select" name="interval_type"><option value="">—</option><% for (const t of TYPES) { %><option><%= t %></option><% } %></select></div>
       <div class="col-12"><label class="form-label">Teknisi</label><select class="form-select" name="technician_user_id"><option value="">Belum ditugaskan</option><% for (const t of techs) { %><option value="<%= t.id %>"><%= t.full_name %></option><% } %></select></div>

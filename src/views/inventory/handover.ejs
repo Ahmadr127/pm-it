@@ -1,0 +1,91 @@
+<%- include('../partials/top') %>
+<% const a = asset; const val = (k) => (values[k] === null || values[k] === undefined ? '' : values[k]); %>
+<div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-3">
+  <div>
+    <h2 class="h5 mb-0">Serah Terima Aset</h2>
+    <div class="text-muted small">PIC aset berpindah ke pengguna yang dipilih. Riwayat resmi disimpan di <span class="mono">assets_rs</span>.</div>
+  </div>
+  <a class="btn btn-light" href="/inventory/<%= a.id %>"><i class="bi bi-arrow-left me-1"></i>Kembali</a>
+</div>
+
+<div class="row g-3">
+  <div class="col-xl-8">
+    <form method="post" action="/inventory/<%= a.id %>/handovers?_csrf=<%= encodeURIComponent(csrfToken) %>" enctype="multipart/form-data" data-ajax novalidate>
+      <div class="alert alert-danger d-none" data-form-alert></div>
+      <div class="card mb-3">
+        <div class="card-header"><i class="bi bi-arrow-left-right me-2"></i>Data Serah Terima</div>
+        <div class="card-body row g-3">
+          <div class="col-md-7">
+            <%- include('../partials/select-search', {
+                  name: 'to_user_id', label: 'PIC baru', required: true,
+                  placeholder: 'Ketik nama, NIP, atau unit...',
+                  emptyLabel: '— Pilih pengguna —',
+                  options: (opts.users || []).map((u) => ({ value: u.id, label: `${u.nama_lengkap}${u.nama_unit ? ` — ${u.nama_unit}` : ''}${u.nip ? ` (${u.nip})` : ''}` })),
+                  value: val('to_user_id'),
+                  helpText: 'Daftar pengguna berasal dari db_user dan sudah disinkronkan ke assets_rs. Ketik nama, NIP, atau unit untuk mencari.',
+                }) %>
+          </div>
+          <div class="col-md-5">
+            <label class="form-label">Tanggal serah terima<span class="req">*</span></label>
+            <input type="date" class="form-control" name="handover_date" value="<%= val('handover_date') %>" required>
+          </div>
+          <div class="col-md-4">
+            <%- include('../partials/select-search', {
+                  name: 'location_id', label: 'Lokasi',
+                  emptyLabel: '— Tetap / tidak diubah —',
+                  options: (opts.locations || []).map((l) => ({ value: l.id, label: l.name })),
+                  value: val('location_id'),
+                }) %>
+          </div>
+          <div class="col-md-4">
+            <%- include('../partials/select-search', {
+                  name: 'condition_id', label: 'Kondisi',
+                  emptyLabel: '— Tetap / tidak diubah —',
+                  options: (opts.conditions || []).map((c) => ({ value: c.id, label: c.name })),
+                  value: val('condition_id'),
+                }) %>
+          </div>
+          <div class="col-md-4">
+            <%- include('../partials/select-search', {
+                  name: 'status_id', label: 'Status aset',
+                  emptyLabel: '— Tetap / tidak diubah —',
+                  options: (opts.statuses || []).map((s) => ({ value: s.id, label: s.name })),
+                  value: val('status_id'),
+                }) %>
+          </div>
+          <div class="col-12">
+            <label class="form-label">Catatan</label>
+            <textarea class="form-control" name="notes" rows="3" maxlength="2000" placeholder="Keterangan tambahan, alasan perpindahan, atau kondisi aset..."></textarea>
+          </div>
+          <div class="col-12">
+            <label class="form-label">Lampiran</label>
+            <input type="file" class="form-control" name="attachment" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png">
+            <div class="form-text">Opsional. PDF/JPG/PNG, maksimal 5 MB.</div>
+          </div>
+        </div>
+      </div>
+      <div class="d-flex gap-2">
+        <button class="btn btn-primary" type="submit"><i class="bi bi-check2 me-1"></i>Simpan Serah Terima</button>
+        <a class="btn btn-light" href="/inventory/<%= a.id %>">Batal</a>
+      </div>
+    </form>
+  </div>
+
+  <div class="col-xl-4">
+    <div class="card">
+      <div class="card-header"><i class="bi bi-box-seam me-2"></i>Aset</div>
+      <div class="card-body">
+        <div class="code-chip mb-2"><%= a.display_code %></div>
+        <div class="fw-semibold"><%= a.nama_asset || '-' %></div>
+        <div class="text-muted small mb-3"><%= [a.tipe, a.lokasi].filter(Boolean).join(' · ') || '-' %></div>
+        <dl class="kv">
+          <dt>PIC saat ini</dt><dd><%= a.pic || '-' %></dd>
+          <dt>Unit PIC</dt><dd><%= a.pic_user?.unit || '-' %></dd>
+          <dt>Status</dt><dd><%= a.status || '-' %></dd>
+          <dt>Kondisi</dt><dd><%= a.kondisi || '-' %></dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+</div>
+<%- include('../partials/bottom') %>
